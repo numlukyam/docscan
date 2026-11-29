@@ -1,0 +1,2555 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>DocScan – สแกนเอกสาร</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M184 145H304L340 181V355Q340 367 328 367H184Q172 367 172 355V157Q172 145 184 145Z' fill='%23fff'/%3E%3Cpath d='M304 145V169Q304 181 316 181H340Z' fill='%23bfdbfe'/%3E%3Cg fill='none' stroke='%23dbeafe' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M112 164V112H164M348 112H400V164M400 348V400H348M164 400H112V348'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DocScan">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>
+  // phone / small-tablet layout, decided before the first paint (the same query is watched later in the main script)
+  document.documentElement.classList.toggle('m', matchMedia('(max-width: 900px), (max-height: 520px) and (pointer: coarse)').matches);
+</script>
+<style>
+  :root {
+    --bg: #eef0f4; --panel: #ffffff; --line: #e2e5ea; --text: #1f2937; --muted: #6b7280;
+    --accent: #2563eb; --accent-dark: #1d4ed8; --accent-soft: #e8efff; --danger: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Leelawadee UI", "Segoe UI", Tahoma, sans-serif; font-size: 14px; color: var(--text);
+    background: var(--bg); display: flex; flex-direction: column; overflow: hidden;
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer;
+    white-space: nowrap; transition: background .12s, border-color .12s;
+  }
+  button:hover:not(:disabled) { background: #f5f7fa; border-color: #cfd4dc; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
+  button.danger { color: var(--danger); }
+  select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: #fff; }
+
+  /* ---------- toolbar ---------- */
+  header.toolbar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel);
+    border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .brand { font-weight: 700; font-size: 16px; margin-right: 6px; display: flex; align-items: center; gap: 6px; }
+  .brand .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  .tb-group { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .tb-sep { width: 1px; height: 24px; background: var(--line); }
+
+  /* ---------- layout ---------- */
+  main { flex: 1; display: flex; min-height: 0; }
+  #pageList {
+    width: 168px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
+  }
+  #pageList .list-head { padding: 10px 12px; font-weight: 600; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  #pageList .list-head small { color: var(--muted); font-weight: 400; }
+  #thumbs { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .thumb {
+    position: relative; border: 2px solid transparent; border-radius: 8px; padding: 4px; cursor: pointer; background: #f3f4f6;
+    display: flex; justify-content: center; align-items: center; min-height: 80px;
+  }
+  .thumb:hover { border-color: #c7d2fe; }
+  .thumb.active { border-color: var(--accent); background: var(--accent-soft); }
+  .thumb img { max-width: 100%; max-height: 180px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
+  .thumb .num {
+    position: absolute; left: 6px; top: 6px; background: rgba(17,24,39,.75); color: #fff; font-size: 11px; border-radius: 10px; padding: 1px 7px;
+  }
+  .thumb .del {
+    position: absolute; right: 4px; top: 4px; padding: 0; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; line-height: 1;
+    display: none; background: rgba(255,255,255,.95); color: var(--danger);
+  }
+  .thumb:hover .del { display: block; }
+  .thumb.dragging { opacity: .4; }
+  .thumb.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
+  .thumb.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
+
+  #workspace { flex: 1; min-width: 0; display: flex; padding: 12px; }
+  #empty {
+    flex: 1; border: 2px dashed #c3c9d4; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; color: var(--muted); text-align: center; background: rgba(255,255,255,.5);
+  }
+  #empty h2 { margin: 0; color: var(--text); font-size: 20px; }
+  #empty .steps { display: flex; gap: 18px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
+  #empty .step { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 190px; font-size: 13px; text-align: left; }
+  #empty .step b { display: block; color: var(--text); margin-bottom: 4px; }
+  #editor { flex: 1; display: flex; gap: 12px; min-width: 0; }
+  .pane { flex: 1; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
+  .pane-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-height: 46px; }
+  .pane-head .title { font-weight: 600; flex: 1; min-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1400px) { .pane-head .title small { display: none; } }
+  .pane-head .title small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .pane-head button { padding: 4px 10px; font-size: 13px; }
+  .canvas-wrap { flex: 1; position: relative; min-height: 0; background: #2b2f36; }
+  #srcCanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #outWrap { background: #dfe3ea; }
+  .out-inner { position: absolute; inset: 16px; display: flex; align-items: center; justify-content: center; }
+  #outCanvas { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.22); }
+  .spinner { width: 34px; height: 34px; border: 4px solid rgba(37,99,235,.2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #outWrap .spinner { position: absolute; right: 14px; top: 14px; display: none; }
+  #outWrap.busy .spinner { display: block; }
+
+  /* ---------- side panel ---------- */
+  #panel { width: 262px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 16px; }
+  #panel.disabled { opacity: .45; pointer-events: none; }
+  .sec-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 8px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .mode-btn { padding: 8px 6px; text-align: center; font-size: 13px; }
+  .mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); font-weight: 600; }
+  .mode-btn .sw { display: block; height: 18px; border-radius: 4px; margin-bottom: 4px; border: 1px solid #d1d5db; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .row label { font-size: 13px; }
+  .row .val { color: var(--muted); font-size: 12px; min-width: 30px; text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 10px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-bottom: 10px; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .btn-row { display: flex; gap: 6px; }
+  .btn-row button { flex: 1; }
+  .stack { display: flex; flex-direction: column; gap: 6px; }
+  #pageLabel { font-weight: 700; font-size: 15px; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .panel-sec { display: flex; flex-direction: column; gap: 16px; }
+  .warn { background: #fff7e6; border: 1px solid #f3d7a2; color: #7a4f00; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.55; }
+  input[type=text] { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  input[type=text]:disabled { background: #f3f4f6; color: var(--muted); }
+
+  /* ---------- app mode tabs & card slots ---------- */
+  .mode-tabs { display: flex; background: #eef0f4; border-radius: 9px; padding: 3px; gap: 2px; }
+  .mode-tabs button { border: none; background: transparent; padding: 5px 14px; border-radius: 7px; color: var(--muted); }
+  .mode-tabs button:hover:not(:disabled) { background: rgba(255,255,255,.6); }
+  .mode-tabs button.active { background: #fff; color: var(--accent-dark); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .slots { display: flex; flex-direction: column; gap: 8px; }
+  .slot { border: 2px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; display: flex; gap: 10px; align-items: center; background: #fafbfc; }
+  .slot:hover { border-color: #c7d2fe; }
+  .slot.active { border-color: var(--accent); background: var(--accent-soft); }
+  .slot-img { width: 86px; height: 54px; border-radius: 6px; background: #e5e7eb; display: grid; place-items: center; overflow: hidden; color: var(--muted); font-size: 11px; flex: none; }
+  .slot-img img { width: 100%; height: 100%; display: block; }
+  .slot-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .slot-body b { font-size: 13px; }
+  .slot-body button { padding: 3px 10px; font-size: 12px; align-self: flex-start; }
+  .editor-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #cbd5e1; font-size: 15px; }
+
+  /* ---------- overlays ---------- */
+  #busy { position: fixed; inset: 0; background: rgba(17,24,39,.35); display: none; align-items: center; justify-content: center; z-index: 50; }
+  #busy.show { display: flex; }
+  #busy .card { background: #fff; border-radius: 14px; padding: 22px 28px; display: flex; align-items: center; gap: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 15px; }
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); background: #111827; color: #fff; padding: 10px 18px; border-radius: 10px; opacity: 0; transition: .2s; pointer-events: none; z-index: 60; max-width: 80vw; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  body.card-mode.dropping::after { content: "วางรูปบัตรที่นี่ (2 รูป = หน้า + หลังบัตร)"; }
+  body.dropping::after {
+    content: "วางรูปเพื่อเพิ่มหน้าเอกสาร"; position: fixed; inset: 10px; border: 3px dashed var(--accent); border-radius: 16px; background: rgba(37,99,235,.10);
+    display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: var(--accent-dark); z-index: 40; pointer-events: none;
+  }
+
+  /* ---------- install tip & "file ready" dialog ---------- */
+  .tipbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #eef4ff; border-bottom: 1px solid #c7d7fe; color: #1e3a8a; font-size: 13px; line-height: 1.5; }
+  .tipbar span { flex: 1; }
+  .tipbar button { padding: 2px 10px; }
+  .dlg { position: fixed; inset: 0; z-index: 55; background: rgba(17,24,39,.45); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .dlg-card { background: #fff; border-radius: 16px; padding: 20px; width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .dlg-title { font-weight: 700; font-size: 17px; }
+  .dlg-file { color: var(--muted); font-size: 13px; word-break: break-all; margin-bottom: 4px; }
+  .dlg-card button { padding: 11px 14px; font-size: 15px; }
+  .dlg-card button.link { border: 0; background: none; color: var(--muted); padding: 6px; }
+
+  /* ---------- phones & small tablets: html.m is set from the screen size ---------- */
+  html:not(.m) .only-m { display: none !important; }
+  html.m .only-d { display: none !important; }
+  .view-seg { display: flex; background: #eef0f4; border-radius: 9px; padding: 3px; gap: 2px; }
+  .view-seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 7px; color: var(--muted); font-size: 13.5px; }
+  .view-seg button.active { background: #fff; color: var(--accent-dark); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  html.m { --mbar-h: calc(66px + env(safe-area-inset-bottom)); --sheet-h: min(54vh, 520px); --sheet-w: min(360px, 48vw); }
+  html.m body { height: 100%; height: 100dvh; }
+  html.m header.toolbar { flex-wrap: nowrap; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
+  html.m .toolbar .hint, html.m .toolbar .spacer, html.m .toolbar .tb-sep, html.m .toolbar .tb-group, html.m #btnAdd, html.m #btnPrint, html.m #btnPdf { display: none; }
+  html.m .mode-tabs { flex: 1; min-width: 0; }
+  html.m .mode-tabs button { flex: 1; padding: 7px 6px; }
+  html.m main { flex-direction: column; }
+  html.m #workspace { order: 1; padding: 0; min-height: 0; }
+  html.m #pageList { order: 2; width: auto; border-right: 0; border-top: 1px solid var(--line); flex: none; }
+  html.m #pageList .list-head { display: none; }
+  html.m #pageList:has(#thumbs:empty) { display: none; }
+  html.m #thumbs { flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 10px 12px 8px; gap: 12px; }
+  html.m .thumb { flex: none; min-height: 0; height: 76px; padding: 3px; }
+  html.m .thumb img { max-height: 66px; max-width: 84px; }
+  html.m .thumb .num { left: 3px; top: 3px; }
+  html.m .thumb .del { width: 24px; height: 24px; font-size: 12px; right: -8px; top: -8px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  html.m .thumb.active .del { display: block; }
+  html.m #mSlots { order: 2; background: var(--panel); border-top: 1px solid var(--line); flex: none; }
+  html.m body:not(.card-mode) #mSlots { display: none; }
+  html.m #mSlots .slots { flex-direction: row; padding: 8px 10px; }
+  html.m #mSlots .slot { flex: 1; min-width: 0; padding: 5px; gap: 8px; }
+  html.m #mSlots .slot-img { width: 72px; height: 45px; }
+  html.m #cSlotSec { display: none; }
+  html.m #empty { border: 0; border-radius: 0; background: none; padding: 20px 16px; overflow-y: auto; justify-content: flex-start; padding-top: 8vh; }
+  html.m #empty .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; width: min(420px, 100%); }
+  html.m #empty .step { width: auto; padding: 10px; font-size: 12.5px; }
+  .empty-actions { display: flex; flex-direction: column; gap: 10px; width: min(300px, 100%); }
+  .empty-actions button { padding: 12px 16px; font-size: 16px; }
+  html.m #editor { flex-direction: column; gap: 0; }
+  html.m .pane { border: 0; border-radius: 0; }
+  html.m body[data-view="src"] #paneOut, html.m body[data-view="out"] #paneSrc { display: none; }
+  html.m .pane-head { padding: 6px 8px; min-height: 0; gap: 5px; }
+  html.m .pane-head .title { display: none; }
+  html.m .pane-head .view-seg { margin-right: auto; }
+  html.m .pane-head button { padding: 6px 8px; }
+  html.m .pane-head .view-seg button { padding: 6px 10px; }
+  html.m .out-inner { inset: 10px; }
+  html.m .editor-hint button { min-width: 220px; padding: 11px 16px; font-size: 15px; }
+  html.m #btnHintPick { background: #fff; border-color: #fff; color: var(--text); }
+  html.m #srcCanvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  html.m button { touch-action: manipulation; }
+  html.m input[type=text], html.m select { font-size: 16px; }   /* 16px keeps iPhone from zooming in on focus */
+  html.m #toast { bottom: calc(var(--mbar-h) + 14px); max-width: 92vw; text-align: center; }
+  #mBar { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; height: var(--mbar-h); background: var(--panel); border-top: 1px solid var(--line); flex: none;
+    padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); position: relative; z-index: 41; }
+  #mBar button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 60px; padding: 0 2px 6px; font-size: 11.5px; line-height: 1.2; color: #4b5563; border-radius: 10px; }
+  #mBar button:disabled { opacity: .35; }
+  #mBar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  #mBar .mb-main { color: var(--accent-dark); font-weight: 600; gap: 2px; }
+  #mBar .mb-main .ring { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: 0 3px 10px rgba(37,99,235,.35); flex: none; }
+  #mBar .mb-main svg { width: 22px; height: 22px; }
+  html.m body.sheet-open #mAdjust { color: var(--accent-dark); font-weight: 600; }
+  /* settings become a sheet over the lower part of the screen; the result stays visible above it */
+  html.m #panel { position: fixed; left: 0; right: 0; bottom: var(--mbar-h); z-index: 40; width: auto; height: var(--sheet-h); border-left: 0; border-radius: 18px 18px 0 0;
+    box-shadow: 0 -10px 30px rgba(0,0,0,.18); transform: translateY(calc(100% + var(--mbar-h))); visibility: hidden; transition: transform .22s ease, visibility .22s;
+    padding: 0 max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left)); gap: 14px; }
+  html.m body.sheet-open #panel { transform: none; visibility: visible; }
+  html.m body.sheet-open main { padding-bottom: var(--sheet-h); }
+  html.m body.sheet-open #pageList, html.m body.sheet-open #mSlots { display: none; }
+  .sheet-head { position: sticky; top: 0; z-index: 2; background: var(--panel); display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; padding: 16px 16px 8px; border-bottom: 1px solid var(--line); }
+  .sheet-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; border-radius: 2px; background: #d1d5db; transform: translateX(-50%); }
+  .sheet-head b { font-size: 16px; }
+  .sheet-head button { padding: 6px 16px; }
+  html.m #mOutOpts .tb-group { justify-content: space-between; color: var(--text); font-size: 14px; margin-bottom: 8px; }
+  html.m #mOutOpts select { min-width: 55%; }
+  @media (orientation: landscape) {
+    html.m #panel { left: auto; top: 0; width: var(--sheet-w); height: auto; border-radius: 18px 0 0 18px; transform: translateX(105%); }
+    html.m body.sheet-open main { padding-bottom: 0; padding-right: var(--sheet-w); }
+  }
+
+  /* ---------- printing ---------- */
+  #printArea { display: none; }
+  @media print {
+    html, body { height: auto; overflow: visible; background: #fff; display: block; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    .print-page { display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; }
+    .print-page:last-child { break-after: auto; page-break-after: auto; }
+    .print-page img { max-width: 100%; max-height: 100%; display: block; }
+  }
+</style>
+</head>
+<body>
+
+<header class="toolbar">
+  <div class="brand"><span class="logo">D</span>DocScan</div>
+  <div class="mode-tabs" id="modeTabs">
+    <button data-app="doc" class="active">เอกสาร</button>
+    <button data-app="card">สำเนาบัตร</button>
+  </div>
+  <button id="btnAdd" class="primary">＋ เพิ่มรูป</button>
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+  <span class="hint">ลากรูปมาวาง หรือกด Ctrl+V เพื่อวางรูป</span>
+  <div class="spacer"></div>
+  <button id="btnInstall" title="ติดตั้งเป็นแอปในเครื่อง" hidden>⤓ <span class="only-d">ติดตั้งแอป</span><span class="only-m">ติดตั้ง</span></button>
+  <div class="tb-group" id="grpPaper">กระดาษ
+    <select id="paperSel">
+      <option value="a4">A4</option>
+      <option value="letter">Letter</option>
+      <option value="fit" id="optFit">พอดีกับรูป</option>
+    </select>
+  </div>
+  <div class="tb-group" id="grpMargin">ขอบ
+    <select id="marginSel">
+      <option value="0">ไม่มี</option>
+      <option value="5">5 มม.</option>
+      <option value="10">10 มม.</option>
+    </select>
+  </div>
+  <div class="tb-group" id="grpQuality">ความละเอียด
+    <select id="qualitySel">
+      <option value="150">ปกติ (150 dpi)</option>
+      <option value="200">ดี (200 dpi)</option>
+      <option value="300">สูง (300 dpi)</option>
+    </select>
+  </div>
+  <div class="tb-sep"></div>
+  <button id="btnPrint" disabled>🖨 พิมพ์</button>
+  <button id="btnPdf" class="primary" disabled>⬇ บันทึก PDF</button>
+</header>
+<div class="tipbar" id="iosTip" hidden><span>ติดตั้งเป็นแอปบน iPhone: กดปุ่ม <b>แชร์</b> ของ Safari (ถ้าไม่เห็น ให้กด <b>•••</b> ก่อน) แล้วเลือก <b>"เพิ่มไปยังหน้าจอโฮม"</b></span><button id="iosTipClose" title="ปิด">✕</button></div>
+
+<main>
+  <aside id="pageList">
+    <div class="list-head">หน้าเอกสาร <small id="pageCount">0 หน้า</small></div>
+    <div id="thumbs"></div>
+  </aside>
+
+  <section id="workspace">
+    <div id="empty">
+      <h2 class="only-d">ลากรูปเอกสารมาวางที่นี่</h2>
+      <div class="only-d">รูปที่ถ่ายจากมือถือ (JPG / PNG) เลือกได้ทีละหลายรูป</div>
+      <button class="primary only-d" id="btnAdd2" style="font-size:15px;padding:9px 20px">＋ เลือกรูปจากเครื่อง</button>
+      <h2 class="only-m">สแกนเอกสาร</h2>
+      <div class="only-m">ถ่ายรูปเอกสารทีละหน้า หรือเลือกรูปจากคลังภาพ<br>โปรแกรมจะหาขอบ ลบเงา แล้วทำเป็น PDF ให้</div>
+      <div class="empty-actions only-m">
+        <button class="primary" data-act="cam">📷 ถ่ายรูปเอกสาร</button>
+        <button data-act="pick">เลือกรูปจากคลังภาพ</button>
+      </div>
+      <div class="steps">
+        <div class="step"><b>1. เพิ่มรูป</b>โปรแกรมจะหาขอบกระดาษให้เอง</div>
+        <div class="step"><b>2. ปรับมุม</b>ลากจุดมุมสีฟ้าให้ตรงขอบกระดาษ ถ้ายังไม่พอดี</div>
+        <div class="step"><b>3. เลือกโหมดภาพ</b>ลบเงา ปรับให้ขาวสะอาด หรือเป็นขาวดำ</div>
+        <div class="step"><b>4. พิมพ์ / PDF</b>รวมทุกหน้าเป็นไฟล์เดียว หรือสั่งพิมพ์เลย</div>
+      </div>
+    </div>
+
+    <div id="editor" hidden>
+      <div class="pane" id="paneSrc">
+        <div class="pane-head">
+          <div class="view-seg only-m"><button data-view="src">ปรับขอบ</button><button data-view="out">ผลลัพธ์</button></div>
+          <div class="title"><span id="srcTitleText">ปรับมุมเอกสาร</span><small>ลากจุดมุม หรือจุดกลางขอบ</small></div>
+          <button id="btnDetect" title="ให้โปรแกรมหาขอบใหม่">✨ <span class="only-d">หาขอบอัตโนมัติ</span><span class="only-m">หาขอบ</span></button>
+          <button id="btnFull" title="ใช้ทั้งภาพ ไม่ตัดขอบ">▢ เต็มภาพ</button>
+          <button id="btnFlip" title="หมุนบัตรกลับหัว" hidden>⟳ <span class="only-d">หมุน </span>180°</button>
+        </div>
+        <div class="canvas-wrap" id="srcWrap">
+          <canvas id="srcCanvas"></canvas>
+          <div class="editor-hint" id="srcHint" hidden>
+            <div id="srcHintText">ยังไม่มีรูป</div>
+            <button class="primary only-m" data-act="cam">📷 ถ่ายรูปบัตร</button>
+            <button class="primary" id="btnHintPick"><span class="only-d">เลือกรูปจากเครื่อง</span><span class="only-m">เลือกจากคลังภาพ</span></button>
+            <div class="only-d" style="font-size:12.5px;color:#94a3b8">หรือลากรูปมาวาง / Ctrl+V</div>
+          </div>
+        </div>
+      </div>
+      <div class="pane" id="paneOut">
+        <div class="pane-head">
+          <div class="view-seg only-m"><button data-view="src">ปรับขอบ</button><button data-view="out">ผลลัพธ์</button></div>
+          <div class="title"><span id="outTitleText">ผลลัพธ์</span><small id="outInfo"></small></div>
+          <button id="btnRotL" title="หมุนซ้าย">⟲</button>
+          <button id="btnRotR" title="หมุนขวา">⟳</button>
+        </div>
+        <div class="canvas-wrap" id="outWrap">
+          <div class="out-inner"><canvas id="outCanvas" width="10" height="10"></canvas></div>
+          <div class="spinner"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div id="mSlots" class="only-m"></div>
+
+  <aside id="panel" class="disabled">
+  <div class="sheet-head only-m"><b>ปรับแต่ง</b><button class="primary" id="sheetClose">เสร็จ</button></div>
+  <div id="docPanel" class="panel-sec">
+    <div id="pageLabel">ยังไม่มีหน้า</div>
+
+    <div>
+      <div class="sec-title">โหมดภาพ</div>
+      <div class="modes">
+        <button class="mode-btn" data-mode="color"><span class="sw" style="background:linear-gradient(90deg,#fff 50%,#e0483e 50%,#e0483e 70%,#2f5bd3 70%)"></span>เอกสารสี</button>
+        <button class="mode-btn" data-mode="gray"><span class="sw" style="background:linear-gradient(90deg,#fff 50%,#888 50%,#888 70%,#222 70%)"></span>ขาว-เทา</button>
+        <button class="mode-btn" data-mode="bw"><span class="sw" style="background:linear-gradient(90deg,#fff 60%,#000 60%)"></span>ขาวดำ</button>
+        <button class="mode-btn" data-mode="original"><span class="sw" style="background:linear-gradient(90deg,#d8cfbf,#9c8f7a)"></span>ต้นฉบับ</button>
+      </div>
+    </div>
+
+    <div>
+      <label class="check" id="shadowRow"><input type="checkbox" id="optShadow"> ลบเงา / ปรับแสงให้เรียบ</label>
+      <div id="rowBrightness">
+        <div class="row"><label for="optBrightness">ความสว่าง</label><span class="val" id="valBrightness">0</span></div>
+        <input type="range" id="optBrightness" min="-50" max="50" step="1">
+      </div>
+      <div id="rowContrast">
+        <div class="row"><label for="optContrast">ความคมชัด</label><span class="val" id="valContrast">0</span></div>
+        <input type="range" id="optContrast" min="-50" max="50" step="1">
+      </div>
+      <div id="rowThreshold">
+        <div class="row"><label for="optThreshold">ความเข้มตัวหนังสือ</label><span class="val" id="valThreshold">0</span></div>
+        <input type="range" id="optThreshold" min="0" max="100" step="1">
+      </div>
+      <div class="row"><label for="optAspect">สัดส่วนกระดาษ</label>
+        <select id="optAspect">
+          <option value="auto">อัตโนมัติ</option>
+          <option value="a4">บังคับ A4</option>
+          <option value="free">ตามที่ตัดจริง</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="sec-title">หน้านี้</div>
+      <div class="btn-row only-m"><button id="btnMoveL">◀ ย้ายไปก่อน</button><button id="btnMoveR">ย้ายไปหลัง ▶</button></div>
+      <button id="btnApplyAll">ใช้การตั้งค่านี้กับทุกหน้า</button>
+      <button id="btnReset">คืนค่าเริ่มต้น</button>
+      <button id="btnSaveImg">บันทึกหน้านี้เป็นรูป</button>
+      <button id="btnDelete" class="danger">ลบหน้านี้</button>
+    </div>
+
+    <div class="stack">
+      <div class="sec-title">ทั้งหมด</div>
+      <button id="btnClear" class="danger">ล้างทุกหน้า</button>
+      <div class="note only-d">ใช้ลูกศร ↑ ↓ เพื่อเปลี่ยนหน้า และลากรูปย่อทางซ้ายเพื่อเรียงลำดับหน้า</div>
+    </div>
+  </div>
+
+  <div id="cardPanel" class="panel-sec" hidden>
+    <div style="font-weight:700;font-size:15px">สำเนาบัตร (ขนาดจริง)</div>
+
+    <div>
+      <div class="sec-title">ต้องการ</div>
+      <div class="modes">
+        <button class="mode-btn" data-sides="1">หน้าบัตร<br>อย่างเดียว</button>
+        <button class="mode-btn" data-sides="2">หน้า + หลัง<br>บัตร</button>
+      </div>
+    </div>
+
+    <div id="cSlotSec">
+      <div class="sec-title">รูปบัตร</div>
+      <div class="slots" id="cardSlots">
+        <div class="slot" data-slot="front"><div class="slot-img">ว่าง</div><div class="slot-body"><b>หน้าบัตร</b><button data-pick="front">เลือกรูป</button></div></div>
+        <div class="slot" data-slot="back"><div class="slot-img">ว่าง</div><div class="slot-body"><b>หลังบัตร</b><button data-pick="back">เลือกรูป</button></div></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">สีของสำเนา</div>
+      <div class="modes" style="grid-template-columns:1fr 1fr 1fr">
+        <button class="mode-btn" data-cmode="gray">ขาว-เทา</button>
+        <button class="mode-btn" data-cmode="color">สี</button>
+        <button class="mode-btn" data-cmode="bw">ขาวดำ</button>
+      </div>
+    </div>
+
+    <div>
+      <div id="cRowB">
+        <div class="row"><label for="cBrightness">ความสว่าง</label><span class="val" id="cValB">0</span></div>
+        <input type="range" id="cBrightness" min="-50" max="50" step="1">
+      </div>
+      <div id="cRowC">
+        <div class="row"><label for="cContrast">ความคมชัด</label><span class="val" id="cValC">0</span></div>
+        <input type="range" id="cContrast" min="-50" max="50" step="1">
+      </div>
+      <div id="cRowT">
+        <div class="row"><label for="cThreshold">ความเข้มตัวหนังสือ</label><span class="val" id="cValT">0</span></div>
+        <input type="range" id="cThreshold" min="0" max="100" step="1">
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">ข้อความบนสำเนา</div>
+      <label class="check"><input type="checkbox" id="cCertify"> พิมพ์ "สำเนาถูกต้อง" และเส้นลงชื่อ</label>
+      <label class="check"><input type="checkbox" id="cWatermark"> ลายน้ำทับบนบัตร</label>
+      <input type="text" id="cWmText" maxlength="60" placeholder="เช่น ใช้สำหรับสมัครงานเท่านั้น">
+      <div id="cRowWm" style="margin-top:10px">
+        <div class="row"><label for="cWmStrength">ความเข้มลายน้ำ</label><span class="val" id="cValWm">60</span></div>
+        <input type="range" id="cWmStrength" min="10" max="100" step="5">
+      </div>
+      <div class="note" id="fontNote" hidden>เครื่องนี้ไม่มีฟอนต์ Angsana New จึงใช้ฟอนต์อื่นแทน</div>
+    </div>
+
+    <div class="warn">ตอนสั่งพิมพ์ ให้ตั้งขนาด (Scale) เป็น <b>100% / ขนาดจริง</b> อย่าเลือก "พอดีกับหน้า" ไม่อย่างนั้นบัตรจะเล็กกว่าของจริง</div>
+
+    <button id="btnCardClear" class="danger">ล้างรูปบัตร</button>
+  </div>
+
+  <div class="only-m">
+    <div class="sec-title">กระดาษ / ไฟล์</div>
+    <div id="mOutOpts"></div>
+  </div>
+  </aside>
+</main>
+
+<nav id="mBar" class="only-m">
+  <button id="mPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15.5l-5-5L5 20"/></svg><span>คลังภาพ</span></button>
+  <button id="mAdjust" disabled><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>ปรับภาพ</span></button>
+  <button id="mCam" class="mb-main"><span class="ring"><svg viewBox="0 0 24 24"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.4"/></svg></span><span>ถ่ายรูป</span></button>
+  <button id="mPdf" disabled><svg viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/><path d="M12 11.5v6M9.2 14.8 12 17.6l2.8-2.8"/></svg><span>PDF</span></button>
+  <button id="mPrint" disabled><svg viewBox="0 0 24 24"><path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/></svg><span>พิมพ์</span></button>
+</nav>
+
+<div class="dlg" id="shareDlg" hidden>
+  <div class="dlg-card">
+    <div class="dlg-title">ไฟล์พร้อมแล้ว</div>
+    <div class="dlg-file" id="shareName"></div>
+    <button class="primary" id="shareGo">แชร์ / บันทึก…</button>
+    <button id="shareDl">ดาวน์โหลดเก็บไว้ในเครื่อง</button>
+    <div class="note" id="shareNote"></div>
+    <button class="link" id="shareClose">ปิด</button>
+  </div>
+</div>
+
+<div id="busy"><div class="card"><div class="spinner"></div><div id="busyText">กำลังทำงาน...</div></div></div>
+<div id="toast"></div>
+<div id="printArea"></div>
+<style id="printStyle"></style>
+
+<script>
+'use strict';
+/* =====================================================================
+   DocScan: offline document scanner (detect, flatten, remove shadow, export)
+   ===================================================================== */
+
+const $ = (s) => document.querySelector(s);
+// phones and tablets have far less memory for images than a PC
+const LOW_MEM = matchMedia('(hover: none) and (pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4;
+const MAX_SRC = LOW_MEM ? 3000 : 4000;        // longest side kept from the original photo
+const PREVIEW_LONG = LOW_MEM ? 1200 : 1400;   // result preview resolution
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+// an iPhone home-screen app can't reliably open the print dialog itself: printing goes through the PDF's share sheet
+const PRINT_VIA_PDF = IS_IOS && STANDALONE;
+const PRINT_NOTE = 'กด "แชร์ / บันทึก" แล้วเลือก "พิมพ์" ในเมนูที่ขึ้นมา';
+const THUMB_LONG = 260;
+const DEFAULTS = { mode: 'color', shadow: true, brightness: 0, contrast: 0, threshold: 55, aspect: 'auto', rotation: 0 };
+const PAPER_MM = { a4: [210, 297], letter: [215.9, 279.4] };
+
+const state = { pages: [], cur: -1, nextId: 1 };
+
+const els = {
+  fileInput: $('#fileInput'), camInput: $('#camInput'), btnAdd: $('#btnAdd'), btnAdd2: $('#btnAdd2'), btnPdf: $('#btnPdf'), btnPrint: $('#btnPrint'),
+  mPdf: $('#mPdf'), mPrint: $('#mPrint'), mAdjust: $('#mAdjust'),
+  paper: $('#paperSel'), margin: $('#marginSel'), quality: $('#qualitySel'),
+  thumbs: $('#thumbs'), pageCount: $('#pageCount'), empty: $('#empty'), editor: $('#editor'),
+  srcWrap: $('#srcWrap'), srcCanvas: $('#srcCanvas'), outWrap: $('#outWrap'), outCanvas: $('#outCanvas'), outInfo: $('#outInfo'),
+  panel: $('#panel'), pageLabel: $('#pageLabel'), modeBtns: [...document.querySelectorAll('#docPanel .mode-btn')],
+  shadow: $('#optShadow'), brightness: $('#optBrightness'), contrast: $('#optContrast'), threshold: $('#optThreshold'), aspect: $('#optAspect'),
+  valBrightness: $('#valBrightness'), valContrast: $('#valContrast'), valThreshold: $('#valThreshold'),
+  rowBrightness: $('#rowBrightness'), rowContrast: $('#rowContrast'), rowThreshold: $('#rowThreshold'), shadowRow: $('#shadowRow'),
+  busy: $('#busy'), busyText: $('#busyText'), toast: $('#toast'), printArea: $('#printArea'), printStyle: $('#printStyle'),
+};
+
+/* ---------------------------- small helpers ---------------------------- */
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function ctx2d(c) { return c.getContext('2d', { willReadFrequently: true }); }
+function imageDataToCanvas(img) { const c = makeCanvas(img.width, img.height); c.getContext('2d').putImageData(img, 0, 0); return c; }
+// give a scratch canvas's memory back now instead of at garbage collection (iPhone stops drawing past a canvas-memory limit)
+function freeCanvas(...cs) { for (const c of cs) if (c && c.width) { c.width = 0; c.height = 0; } }
+const isMobile = () => document.documentElement.classList.contains('m');
+const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+// let the screen repaint (spinners, progress text) before heavy work; the timer keeps it going while the window is minimised
+const nextPaint = () => new Promise((r) => {
+  let done = false;
+  const go = () => { if (!done) { done = true; setTimeout(r, 0); } };
+  requestAnimationFrame(go); setTimeout(go, 120);
+});
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const curPage = () => state.pages[state.cur] || null;
+
+let toastTimer = 0;
+function toast(msg, ms = 2600) {
+  els.toast.textContent = msg; els.toast.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.remove('show'), ms);
+}
+function showBusy(text) { els.busyText.textContent = text; els.busy.classList.add('show'); }
+function hideBusy() { els.busy.classList.remove('show'); }
+function stamp() {
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+/* ----------------------- image processing primitives ----------------------- */
+function boxBlur(src, w, h, r) {
+  if (r < 1) return src;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), d = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let s = 0;
+    for (let x = -r; x <= r; x++) s += src[o + clamp(x, 0, w - 1)];
+    for (let x = 0; x < w; x++) {
+      tmp[o + x] = s / d;
+      s += src[o + Math.min(x + r + 1, w - 1)] - src[o + Math.max(x - r, 0)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let y = -r; y <= r; y++) s += tmp[clamp(y, 0, h - 1) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = s / d;
+      s += tmp[Math.min(y + r + 1, h - 1) * w + x] - tmp[Math.max(y - r, 0) * w + x];
+    }
+  }
+  return out;
+}
+
+// separable square max (isMax) or min filter
+function rankFilter(src, w, h, r, isMax) {
+  const Ctor = src.constructor, tmp = new Ctor(w * h), out = new Ctor(w * h);
+  for (let y = 0; y < h; y++) {
+    const o = y * w;
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+      let m = src[o + x0];
+      for (let k = x0 + 1; k <= x1; k++) { const v = src[o + k]; if (isMax ? v > m : v < m) m = v; }
+      tmp[o + x] = m;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+      let m = tmp[y0 * w + x];
+      for (let k = y0 + 1; k <= y1; k++) { const v = tmp[k * w + x]; if (isMax ? v > m : v < m) m = v; }
+      out[y * w + x] = m;
+    }
+  }
+  return out;
+}
+
+function otsu(g) {
+  const hist = new Float64Array(256);
+  for (let i = 0; i < g.length; i++) hist[clamp(g[i] | 0, 0, 255)]++;
+  const total = g.length; let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0, wB = 0, best = 0, t = 128;
+  for (let i = 0; i < 256; i++) {
+    wB += hist[i]; if (!wB) continue;
+    const wF = total - wB; if (!wF) break;
+    sumB += i * hist[i];
+    const mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) { best = between; t = i; }
+  }
+  return t;
+}
+
+function percentile(arr, p) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < arr.length; i++) hist[clamp(arr[i] | 0, 0, 255)]++;
+  const target = arr.length * p; let acc = 0;
+  for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= target) return i; }
+  return 255;
+}
+
+/* --------------------------- geometry --------------------------- */
+function convexHull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  upper.pop(); lower.pop();
+  return lower.concat(upper);
+}
+const triArea = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+
+function simplifyPolygon(P, maxN) {
+  P = P.slice();
+  while (P.length > maxN) {
+    let mi = 0, ma = Infinity;
+    for (let i = 0; i < P.length; i++) {
+      const a = triArea(P[(i - 1 + P.length) % P.length], P[i], P[(i + 1) % P.length]);
+      if (a < ma) { ma = a; mi = i; }
+    }
+    P.splice(mi, 1);
+  }
+  return P;
+}
+
+// largest-area quadrilateral whose vertices are hull points (hull in order)
+function maxAreaQuad(P) {
+  const n = P.length; if (n < 4) return null;
+  let best = 0, bq = null;
+  for (let i = 0; i < n; i++) {
+    for (let k = i + 2; k < n; k++) {
+      let bj = -1, ba = 0;
+      for (let j = i + 1; j < k; j++) { const a = triArea(P[i], P[j], P[k]); if (a > ba) { ba = a; bj = j; } }
+      let bl = -1, bb = 0;
+      for (let l = k + 1; l < n + i; l++) { const a = triArea(P[i], P[k], P[l % n]); if (a > bb) { bb = a; bl = l % n; } }
+      if (bj < 0 || bl < 0) continue;
+      if (ba + bb > best) { best = ba + bb; bq = [P[i], P[bj], P[k], P[bl]]; }
+    }
+  }
+  return bq;
+}
+
+// returns [TL, TR, BR, BL]
+function orderQuad(q) {
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const s = q.slice().sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+  let k = 0;
+  for (let i = 1; i < 4; i++) if (s[i][0] + s[i][1] < s[k][0] + s[k][1]) k = i;
+  return [0, 1, 2, 3].map((i) => s[(k + i) % 4].slice());
+}
+function quadArea(q) {
+  let a = 0;
+  for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4]; a += p[0] * r[1] - r[0] * p[1]; }
+  return Math.abs(a) / 2;
+}
+function fullQuad(p) { return [[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]]; }
+
+function solveLinear(A, b) {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-12) return null;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    for (let r = c + 1; r < n; r++) {
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = M[r][n];
+    for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k];
+    x[r] = s / M[r][r];
+  }
+  return x;
+}
+// homography mapping points `from` -> `to`
+function homography(from, to) {
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = from[i], [X, Y] = to[i];
+    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X]); b.push(X);
+    A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]); b.push(Y);
+  }
+  const h = solveLinear(A, b);
+  return h ? [...h, 1] : null;
+}
+
+/* ------------------------ document edge detection ------------------------ */
+// 1. colour edges → straight lines (Hough transform)
+// 2. every plausible quadrilateral made of 4 lines, plus "bright paper blob" guesses
+// 3. score each by how much of its outline is a real boundary in the photo (not a printed line inside the page)
+// 4. refine the winner's sides at higher resolution and intersect them → corners
+const DET_SIZE = 640;
+
+function detectQuad(page, opts = {}) {
+  const k = DET_SIZE / Math.max(page.w, page.h);
+  const w = Math.max(16, Math.round(page.w * k)), h = Math.max(16, Math.round(page.h * k));
+  const cv = makeCanvas(w, h), cx = ctx2d(cv);
+  cx.imageSmoothingQuality = 'high'; cx.drawImage(page.src, 0, 0, w, h);
+  const d = cx.getImageData(0, 0, w, h).data;
+  freeCanvas(cv);
+  const det = { E: edgeMap(d, w, h), w, h, card: !!opts.card };
+  const lines = houghLines(det.E), cands = quadsFromLines(lines, det);
+  for (const f of paperFeatures(d, w, h)) { const q = quadFromFeature(f, w, h); if (q) cands.push(snapQuadToEdges(q, det.E)); }
+  let best = null, bestS = 0;
+  const scored = cands.map((q) => ({ q, s: scoreQuad(q, det) }));
+  for (const c of scored) if (c.s > bestS) { bestS = c.s; best = c.q; }
+  if (!best || bestS < 0.06) return null;
+  if (det.card) {
+    // Printing on a card (photo, boxes) can form a smaller card-shaped frame inside the card:
+    // if a clearly card-shaped quad encloses the winner and scores nearly as well, the outer one is the card.
+    let area = quadArea(best);
+    for (const c of scored) {
+      if (c.s < 0.55 * bestS || quadArea(c.q) < 1.2 * area || cardPrior(c.q, w, h) < 0.6 || !containsQuad(c.q, best, 3)) continue;
+      best = c.q; area = quadArea(c.q);
+    }
+  }
+  let q = best.map(([x, y]) => [x / k, y / k]);
+  q = orderQuad(refineQuadHiRes(page, q) || q);
+  // pull corners in a hair so no sliver of table ends up on the page edge
+  const cxm = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cym = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4, inset = opts.inset ?? 0.995;
+  return q.map(([x, y]) => [clamp(cxm + (x - cxm) * inset, 0, page.w), clamp(cym + (y - cym) * inset, 0, page.h)]);
+}
+
+// Blob outlines are a few pixels off; move each side onto the strongest matching edge within ±6 px and refit.
+function snapQuadToEdges(q, E) {
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], len = dist(a, b);
+    if (len < 10) return q;
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, nx = -uy, ny = ux, pts = [];
+    for (let s = len * 0.1; s <= len * 0.9; s += 1) {
+      const px = a[0] + ux * s, py = a[1] + uy * s;
+      let bestW = 0, bestO = 0;
+      for (let o = -6; o <= 6; o++) {
+        const xi = Math.round(px + nx * o), yi = Math.round(py + ny * o);
+        if (xi < 1 || yi < 1 || xi >= E.w - 1 || yi >= E.h - 1) continue;
+        const ii = yi * E.w + xi;
+        if (!E.edge[ii] || Math.abs(E.gx[ii] * nx + E.gy[ii] * ny) < 0.85 * Math.hypot(E.gx[ii], E.gy[ii])) continue;
+        const wgt = E.mag[ii] * (1 - 0.06 * Math.abs(o));
+        if (wgt > bestW) { bestW = wgt; bestO = o; }
+      }
+      if (bestW > 0) pts.push([px + nx * bestO, py + ny * bestO]);
+    }
+    if (pts.length < len * 0.3) { lines.push({ p: a, d: [ux, uy] }); continue; }
+    let L = fitLinePts(pts);
+    for (let it = 0; it < 3; it++) {
+      const inl = pts.filter((p) => Math.abs((p[0] - L.p[0]) * -L.d[1] + (p[1] - L.p[1]) * L.d[0]) < 1.5);
+      if (inl.length < pts.length * 0.5) break;
+      L = fitLinePts(inl);
+    }
+    lines.push(L);
+  }
+  return cornersFromLines(lines, q, 8) || q;
+}
+
+// corners where neighbouring side lines meet (side i runs from corner i to corner i+1); null if any corner jumps > maxMove
+function cornersFromLines(lines, ref, maxMove) {
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    const L1 = lines[(i + 3) % 4], L2 = lines[i];
+    const det = L2.d[0] * L1.d[1] - L1.d[0] * L2.d[1];
+    if (Math.abs(det) < 1e-3) return null;
+    const rx = L2.p[0] - L1.p[0], ry = L2.p[1] - L1.p[1], s = (L2.d[0] * ry - rx * L2.d[1]) / det;
+    const c = [L1.p[0] + L1.d[0] * s, L1.p[1] + L1.d[1] * s];
+    if (dist(c, ref[i]) > maxMove) return null;
+    out.push(c);
+  }
+  return out;
+}
+
+// every corner of `inner` lies inside convex quad `outer` (with tolerance in px)
+function containsQuad(outer, inner, tol) {
+  const cx = (outer[0][0] + outer[1][0] + outer[2][0] + outer[3][0]) / 4, cy = (outer[0][1] + outer[1][1] + outer[2][1] + outer[3][1]) / 4;
+  for (let i = 0; i < 4; i++) {
+    const a = outer[i], b = outer[(i + 1) % 4], len = dist(a, b) || 1;
+    let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+    if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    for (const p of inner) if ((p[0] - a[0]) * nx + (p[1] - a[1]) * ny < -tol) return false;
+  }
+  return true;
+}
+
+// "Paper-like" maps for the blob guesses: (A) bright & unsaturated, (B) unsaturated even when in shadow.
+function paperFeatures(d, w, h) {
+  const n = w * h, fA = new Float32Array(n), fB = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const r = d[j], g = d[j + 1], b = d[j + 2], mn = Math.min(r, g, b), mx = Math.max(r, g, b), lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    fA[i] = 0.6 * mn + 0.4 * lum;
+    fB[i] = clamp(lum - 1.6 * (mx - mn) + 60, 0, 255);
+  }
+  return [fA, fB];
+}
+
+// Colour gradient (strongest of R, G, B) and 1-pixel-thin edges.
+function edgeMap(d, w, h) {
+  const n = w * h, ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0, j = 0; i < n; i++, j += 4) { ch[0][i] = d[j]; ch[1][i] = d[j + 1]; ch[2][i] = d[j + 2]; }
+  for (let c = 0; c < 3; c++) ch[c] = boxBlur(boxBlur(ch[c], w, h, 1), w, h, 1);
+  const gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    let bx = 0, by = 0, bm = -1;
+    for (let c = 0; c < 3; c++) {
+      const a = ch[c];
+      const sx = a[i - w + 1] + 2 * a[i + 1] + a[i + w + 1] - a[i - w - 1] - 2 * a[i - 1] - a[i + w - 1];
+      const sy = a[i + w - 1] + 2 * a[i + w] + a[i + w + 1] - a[i - w - 1] - 2 * a[i - w] - a[i - w + 1];
+      const m = sx * sx + sy * sy;
+      if (m > bm) { bm = m; bx = sx; by = sy; }
+    }
+    gx[i] = bx / 8; gy[i] = by / 8; mag[i] = Math.sqrt(bm) / 8;
+  }
+  const smp = [];
+  for (let i = 0; i < n; i += 5) smp.push(mag[i]);
+  smp.sort((a, b) => a - b);
+  // noise-adaptive threshold (capped so a busy tablecloth can't hide a real edge);
+  // edge = 2: strong (used to find lines), 1: faint (still counts as support for a side)
+  const low = clamp(smp[smp.length >> 1] * 2.5, 2, 10), weak = Math.max(1.2, low * 0.4);
+  const edge = new Uint8Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, m = mag[i];
+    if (m < weak) continue;
+    const ax = Math.abs(gx[i]), ay = Math.abs(gy[i]);
+    let m1, m2;
+    if (ay <= ax * 0.4142) { m1 = mag[i - 1]; m2 = mag[i + 1]; }
+    else if (ax <= ay * 0.4142) { m1 = mag[i - w]; m2 = mag[i + w]; }
+    else if (gx[i] > 0 === gy[i] > 0) { m1 = mag[i - w - 1]; m2 = mag[i + w + 1]; }
+    else { m1 = mag[i - w + 1]; m2 = mag[i + w - 1]; }
+    if (m >= m1 && m > m2) edge[i] = m >= low ? 2 : 1;
+  }
+  return { w, h, gx, gy, mag, edge, ch, low };
+}
+
+// Straight lines through the edge pixels; each edge pixel votes only for lines matching its own direction.
+function houghLines(E) {
+  const { w, h, gx, gy, edge } = E, T = 180, diag = Math.ceil(Math.hypot(w, h)), R = 2 * diag + 1;
+  const acc = new Int32Array(T * R), cs = new Float32Array(T), sn = new Float32Array(T), xs = [], ys = [], ids = [];
+  for (let t = 0; t < T; t++) { cs[t] = Math.cos((t * Math.PI) / T); sn[t] = Math.sin((t * Math.PI) / T); }
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, wt = edge[i];   // strong edges vote 2, faint ones 1: a pale card on white paper still forms a line
+    if (!wt) continue;
+    xs.push(x); ys.push(y); ids.push(i);
+    let th = Math.atan2(gy[i], gx[i]);
+    if (th < 0) th += Math.PI;
+    const tc = Math.round((th * T) / Math.PI);
+    for (let dt = -4; dt <= 4; dt++) {
+      let t = tc + dt;
+      if (t < 0) t += T; else if (t >= T) t -= T;
+      acc[t * R + Math.round(x * cs[t] + y * sn[t]) + diag] += wt;
+    }
+  }
+  const minV = Math.max(28, 0.09 * Math.max(w, h)), peaks = [];
+  for (let t = 0; t < T; t++) {
+    const norm = 1 / Math.max(Math.abs(cs[t]), Math.abs(sn[t]));   // diagonal lines have fewer pixels per unit length
+    for (let r = 0; r < R; r++) {
+      const v = acc[t * R + r];
+      if (v * norm < minV) continue;
+      let ok = true;
+      for (let dt = -3; dt <= 3 && ok; dt++) {
+        const tt = t + dt;
+        if (tt < 0 || tt >= T) continue;
+        for (let dr = -5; dr <= 5; dr++) {
+          const rr = r + dr;
+          if (rr < 0 || rr >= R || (dt === 0 && dr === 0)) continue;
+          const vv = acc[tt * R + rr];
+          if (vv > v || (vv === v && (dt < 0 || (dt === 0 && dr < 0)))) { ok = false; break; }
+        }
+      }
+      if (ok) peaks.push({ t, r: r - diag, v: v * norm });
+    }
+  }
+  peaks.sort((a, b) => b.v - a.v);
+  // Drop lines that belong to a repeating pattern (tablecloth, wood grain, lines of text):
+  // they have close parallel neighbours on both sides. A sheet or card edge has open space on one side.
+  // (A side that runs into the photo border counts as "has neighbours": the outermost stripe of a tablecloth
+  // has nothing beyond it.)
+  const kept = peaks.filter((p, i) => {
+    let above = 0, below = 0;
+    for (let j = 0; j < peaks.length; j++) {
+      if (j === i) continue;
+      const q = peaks[j];
+      if (Math.abs(q.t - p.t) > 1) continue;
+      const dr = q.r - p.r;
+      if (dr > 0 && dr <= 30) above++; else if (dr < 0 && dr >= -30) below++;
+    }
+    const rs = [0, w * cs[p.t], h * sn[p.t], w * cs[p.t] + h * sn[p.t]], rMin = Math.min(...rs), rMax = Math.max(...rs);
+    const upOk = above >= 2 || rMax - p.r < 30, downOk = below >= 2 || p.r - rMin < 30;
+    return !(upOk && downOk && above + below >= 3);
+  });
+  const lines = [];
+  for (const pk of kept.slice(0, 50)) {
+    // least-squares fit to the edge pixels that support the line
+    let nx = cs[pk.t], ny = sn[pk.t], c = pk.r, good = true;
+    for (let it = 0; it < 3; it++) {
+      const tol = it === 0 ? 2.5 : 1.5;
+      // fit to the strong edge pixels; fall back to faint ones only for a line that has too few strong ones
+      let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, m = 0;
+      for (const minW of [2, 1]) {
+        sx = sy = sxx = syy = sxy = m = 0;
+        for (let j = 0; j < xs.length; j++) {
+          const x = xs[j], y = ys[j], dd = nx * x + ny * y - c;
+          if (dd > tol || dd < -tol) continue;
+          const i = ids[j], g1 = gx[i], g2 = gy[i];
+          if (edge[i] < minW || Math.abs(g1 * nx + g2 * ny) < 0.9 * Math.hypot(g1, g2)) continue;
+          sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; m++;
+        }
+        if (m >= 12) break;
+      }
+      if (m < 8) { good = false; break; }
+      const mx = sx / m, my = sy / m, cxx = sxx / m - mx * mx, cyy = syy / m - my * my, cxy = sxy / m - mx * my;
+      const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+      nx = -Math.sin(ang); ny = Math.cos(ang); c = nx * mx + ny * my;
+    }
+    if (!good) continue;
+    const dup = lines.some((L) => { const dt = L.nx * nx + L.ny * ny; return Math.abs(dt) > 0.9994 && Math.abs(L.c - Math.sign(dt) * c) < 2.5; });
+    if (!dup) lines.push({ nx, ny, c });
+  }
+  return lines;
+}
+
+function setLineFrame(L) { L.x0 = L.nx * L.c; L.y0 = L.ny * L.c; L.dx = -L.ny; L.dy = L.nx; }
+function intersectLines(A, B) {
+  const det = A.nx * B.ny - A.ny * B.nx;
+  if (Math.abs(det) < 1e-6) return null;
+  return [(A.c * B.ny - A.ny * B.c) / det, (A.nx * B.c - A.c * B.nx) / det];
+}
+// is there an edge pixel within ±2 px of (px,py) running along a line with normal (nx,ny)?
+function edgeNear(E, px, py, nx, ny) {
+  const { w, h, gx, gy, edge } = E;
+  for (let k = -2; k <= 2; k++) {
+    const xi = Math.round(px + k * nx), yi = Math.round(py + k * ny);
+    if (xi < 1 || yi < 1 || xi >= w - 1 || yi >= h - 1) continue;
+    const i = yi * w + xi;
+    if (edge[i] && Math.abs(gx[i] * nx + gy[i] * ny) >= 0.85 * Math.hypot(gx[i], gy[i])) return true;
+  }
+  return false;
+}
+// running count of supported positions along a line, so any segment's coverage is a single subtraction
+function lineSupport(L, E) {
+  const { w, h } = E, diag = Math.ceil(Math.hypot(w, h)), len = 2 * diag + 1, pre = new Float32Array(len + 1);
+  setLineFrame(L);
+  for (let s = 0; s < len; s++) {
+    const px = L.x0 + (s - diag) * L.dx, py = L.y0 + (s - diag) * L.dy;
+    const sup = px >= 1 && py >= 1 && px < w - 1 && py < h - 1 && edgeNear(E, px, py, L.nx, L.ny) ? 1 : 0;
+    pre[s + 1] = pre[s] + sup;
+  }
+  L.pre = pre; L.diag = diag;
+}
+function lineCoverage(L, p, q) {
+  if (L.border) return 0.25;
+  let s1 = (p[0] - L.x0) * L.dx + (p[1] - L.y0) * L.dy + L.diag, s2 = (q[0] - L.x0) * L.dx + (q[1] - L.y0) * L.dy + L.diag;
+  if (s1 > s2) [s1, s2] = [s2, s1];
+  const span = s2 - s1; s1 += span * 0.07; s2 -= span * 0.07;   // ignore the ends: corners may be rounded or covered
+  const a = clamp(Math.round(s1), 0, L.pre.length - 1), b = clamp(Math.round(s2), 0, L.pre.length - 1);
+  return b > a ? (L.pre[b] - L.pre[a]) / (b - a) : 0;
+}
+
+function plausibleQuad(q, w, h, card) {
+  for (const [x, y] of q) if (x < -0.08 * w || y < -0.08 * h || x > 1.08 * w || y > 1.08 * h) return false;
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+    const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu < 0.05 * Math.max(w, h)) return false;
+    const cr = (ux * vy - uy * vx) / (lu * lv);
+    if (Math.abs(cr) < 0.57) return false;            // corner angle must be within 35°…145°
+    if (!sign) sign = Math.sign(cr); else if (Math.sign(cr) !== sign) return false;   // convex
+  }
+  return quadArea(q) >= (card ? 0.015 : 0.025) * w * h;
+}
+
+// How card-shaped (85.6 × 54 mm) the quad is, after undoing perspective.
+function cardPrior(q, w, h) {
+  let r = perspectiveAspect(q, w, h);
+  if (!r) r = (dist(q[0], q[1]) + dist(q[2], q[3])) / (dist(q[1], q[2]) + dist(q[3], q[0]));
+  const R = Math.max(r, 1 / r);
+  return 0.12 + 0.88 * Math.exp(-(((R - CARD_W / CARD_H) / 0.12) ** 2));
+}
+function combineScore(tot, perim, minQ, q, det) {
+  const imgPerim = 2 * (det.w + det.h), shape = 0.5 + 0.5 * minQ;
+  if (det.card) return (tot / perim) * (perim / imgPerim) ** 0.3 * shape * cardPrior(q, det.w, det.h);
+  return (tot / imgPerim) * shape;
+}
+
+function quadsFromLines(lines, det) {
+  const { E, w, h } = det;
+  for (const L of lines) lineSupport(L, E);
+  const all = lines.concat([
+    { nx: 1, ny: 0, c: 0, border: true }, { nx: 1, ny: 0, c: w - 1, border: true },
+    { nx: 0, ny: 1, c: 0, border: true }, { nx: 0, ny: 1, c: h - 1, border: true },
+  ]);
+  for (const L of all) if (L.border) setLineFrame(L);
+  const minSep = 0.06 * Math.min(w, h), pairs = [];
+  for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
+    const A = all[a], B = all[b], dt = A.nx * B.nx + A.ny * B.ny;
+    if (Math.abs(dt) < 0.77) continue;                 // opposite sides: roughly parallel (perspective allows ~40°)
+    const da = A.nx * w / 2 + A.ny * h / 2 - A.c, db = Math.sign(dt) * (B.nx * w / 2 + B.ny * h / 2 - B.c);
+    if (Math.abs(da - db) < minSep) continue;
+    pairs.push([a, b]);
+  }
+  const top = [];
+  for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+    const [a1, a2] = pairs[i], [b1, b2] = pairs[j];
+    if (a1 === b1 || a1 === b2 || a2 === b1 || a2 === b2) continue;
+    const A1 = all[a1], A2 = all[a2], B1 = all[b1], B2 = all[b2];
+    if (Math.abs(A1.nx * B1.nx + A1.ny * B1.ny) > 0.707) continue;   // the two pairs must cross at > 45°
+    // every side must be a real edge: lines running off the photo border made too many false frames on busy
+    // surfaces (a page that runs off the photo falls back to the whole photo, which then fits it anyway)
+    if (A1.border || A2.border || B1.border || B2.border) continue;
+    const p1 = intersectLines(A1, B1), p2 = intersectLines(A1, B2), p3 = intersectLines(A2, B2), p4 = intersectLines(A2, B1);
+    if (!p1 || !p2 || !p3 || !p4) continue;
+    const q = [p1, p2, p3, p4];
+    if (!plausibleQuad(q, w, h, det.card)) continue;
+    let tot = 0, perim = 0, minQ = 1;
+    for (const [L, p, r] of [[A1, p1, p2], [B2, p2, p3], [A2, p3, p4], [B1, p4, p1]]) {
+      const len = dist(p, r);
+      perim += len;
+      if (L.border) continue;   // a side on the photo border is neither evidence for nor against
+      const cov = lineCoverage(L, p, r);
+      tot += cov * len; if (cov < minQ) minQ = cov;
+    }
+    if (minQ < 0.2) continue;
+    const s = combineScore(tot, perim, minQ, q, det);
+    if (top.length < 30 || s > top[top.length - 1].s) {
+      top.push({ q, s }); top.sort((x, y) => y.s - x.s);
+      if (top.length > 30) top.pop();
+    }
+  }
+  return top.map((t) => t.q);
+}
+
+// Full score: edge coverage of each side × "is it a real boundary?" (colour differs across it, unlike a printed line).
+function scoreQuad(q, det) {
+  const { E, w, h } = det, cxq = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cyq = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const onB = (a, b) => (Math.abs(a[0]) < 2.5 && Math.abs(b[0]) < 2.5) || (Math.abs(a[1]) < 2.5 && Math.abs(b[1]) < 2.5)
+    || (Math.abs(a[0] - (w - 1)) < 2.5 && Math.abs(b[0] - (w - 1)) < 2.5) || (Math.abs(a[1] - (h - 1)) < 2.5 && Math.abs(b[1] - (h - 1)) < 2.5);
+  let tot = 0, perim = 0, minQ = 1;
+  const inCol = [], outCol = [];   // typical colour just inside / just outside each side
+  const med3 = (arr) => [0, 1, 2].map((c) => { const v = arr.map((x) => x[c]).sort((p, r) => p - r); return v[v.length >> 1]; });
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], len = dist(a, b);
+    if (len < 4) return 0;
+    let qv;
+    if (onB(a, b)) return 0;   // a side lying on the photo border isn't a seen edge
+    else {
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+      let nx = -uy, ny = ux;
+      if ((cxq - a[0]) * nx + (cyq - a[1]) * ny < 0) { nx = -nx; ny = -ny; }   // make n point inward
+      let hit = 0, cnt = 0;
+      for (let s = len * 0.07; s <= len * 0.93; s += 1) { cnt++; if (edgeNear(E, a[0] + ux * s, a[1] + uy * s, nx, ny)) hit++; }
+      const diffs = [], ins = [], outs = [];
+      for (let t = 0.1; t <= 0.9; t += 0.04) {
+        const px = a[0] + ux * len * t, py = a[1] + uy * len * t;
+        const ix = Math.round(px + nx * 4), iy = Math.round(py + ny * 4), ox = Math.round(px - nx * 4), oy = Math.round(py - ny * 4);
+        if (ix < 0 || iy < 0 || ix >= w || iy >= h || ox < 0 || oy < 0 || ox >= w || oy >= h) continue;
+        const ii = iy * w + ix, oi = oy * w + ox;
+        const cin = [E.ch[0][ii], E.ch[1][ii], E.ch[2][ii]], cout = [E.ch[0][oi], E.ch[1][oi], E.ch[2][oi]];
+        ins.push(cin); outs.push(cout);
+        diffs.push((Math.abs(cin[0] - cout[0]) + Math.abs(cin[1] - cout[1]) + Math.abs(cin[2] - cout[2])) / 3);
+      }
+      if (ins.length) { inCol.push(med3(ins)); outCol.push(med3(outs)); }
+      diffs.sort((x, y) => x - y);
+      const bf = diffs.length ? clamp(0.3 + diffs[diffs.length >> 1] / 15, 0.3, 1) : 1;
+      qv = (cnt ? hit / cnt : 0) * bf;
+    }
+    tot += qv * len; perim += len; if (qv < minQ) minQ = qv;
+  }
+  if (minQ < 0.12) return 0;
+  let s = combineScore(tot, perim, minQ, q, det);
+  if (det.card && inCol.length === 4) {
+    // A real card looks the same just inside all four edges (its margin), and the surface around it is
+    // much the same on all four sides. A frame made from the portrait photo + two card edges is not.
+    const spread = (cols) => { let m = 0; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) m = Math.max(m, (Math.abs(cols[i][0] - cols[j][0]) + Math.abs(cols[i][1] - cols[j][1]) + Math.abs(cols[i][2] - cols[j][2])) / 3); return m; };
+    s *= clamp(1.1 - spread(inCol) / 150, 0.5, 1) * clamp(1.1 - spread(outCol) / 150, 0.5, 1);
+  }
+  return s;
+}
+
+// Snap each side to the colour step near it in a ~1600 px copy, fit lines robustly, intersect.
+// The step is measured between small windows on either side, so a thin printed line next to the edge
+// (same colour on both sides) doesn't attract it.
+function refineQuadHiRes(page, q) {
+  const k = Math.min(1, 1600 / Math.max(page.w, page.h)), img = getSourceData(page, k), W = img.width, H = img.height, d = img.data;
+  const rgb = [0, 0, 0];
+  const sample = (x, y) => {
+    x = clamp(x, 0, W - 1.001); y = clamp(y, 0, H - 1.001);
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = (y0 * W + x0) * 4, j = i + W * 4;
+    for (let c = 0; c < 3; c++) rgb[c] = (d[i + c] * (1 - fx) + d[i + 4 + c] * fx) * (1 - fy) + (d[j + c] * (1 - fx) + d[j + 4 + c] * fx) * fy;
+  };
+  // Each side first searches narrowly; only a side that finds no consistent edge there searches wider
+  // (a roughly placed side), so a faint true edge isn't traded for a stronger line further inside.
+  // A final narrow pass then pins every side down.
+  const Q0 = q.map(([x, y]) => [x * k, y * k]);
+  const Q1 = snapPass(Q0, true) || Q0, Q2 = snapPass(Q1, false) || Q1;
+  if (Q2.some((p, i) => dist(p, Q0[i]) > 0.04 * Math.hypot(W, H))) return null;
+  return Q2.map(([x, y]) => [x / k, y / k]);
+
+  function snapPass(Q, allowWide) {
+    const lines = [];
+    for (let i = 0; i < 4; i++) {
+      const a = Q[i], b = Q[(i + 1) % 4], len = dist(a, b);
+      if (len < 24) return null;
+      const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+      const border = (Math.abs(a[0]) < 3 && Math.abs(b[0]) < 3) || (Math.abs(a[1]) < 3 && Math.abs(b[1]) < 3)
+        || (Math.abs(a[0] - W) < 4 && Math.abs(b[0] - W) < 4) || (Math.abs(a[1] - H) < 4 && Math.abs(b[1] - H) < 4);
+      let res = border ? null : snapSide(a, b, 6, 3.5);
+      if (!border && allowWide && (!res || res.quality < 0.6)) {
+        // a little further out: a side that sat on the soft rim of a shadow instead of the paper edge
+        const mid = snapSide(a, b, 9, 5);
+        if (mid && (!res || mid.quality > res.quality + 0.1)) res = mid;
+      }
+      if (!border && allowWide && (!res || res.quality < 0.6)) {
+        // far out only for a tilted side: the result must still meet the rough side at one end, otherwise
+        // it is a different, parallel line, e.g. printing just inside a pale card
+        const wide = snapSide(a, b, 16, 5);
+        const off = (p) => wide && Math.abs((p[0] - wide.L.p[0]) * -wide.L.d[1] + (p[1] - wide.L.p[1]) * wide.L.d[0]);
+        if (wide && Math.min(off(a), off(b)) <= 4 && (!res || wide.quality > res.quality + 0.1)) res = wide;
+      }
+      lines.push(res ? res.L : { p: a, d: [ux, uy] });
+    }
+    return cornersFromLines(lines, Q, 36);
+  }
+
+  // best colour step within ±R px of side a→b at many points along it, then a robust line through them
+  function snapSide(a, b, R, minStep) {
+    const WN = 4, M = R + WN, len = dist(a, b), ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, nx = -uy, ny = ux;
+    const pts = [], step = Math.max(2, len / 160), prof = new Float32Array((2 * M + 1) * 3), stp = new Float32Array(2 * M + 1);
+    let tried = 0;
+    for (let s = len * 0.08; s <= len * 0.92; s += step) {
+      tried++;
+      const bx = a[0] + ux * s, by = a[1] + uy * s;
+      for (let o = -M; o <= M; o++) {
+        let r = 0, g = 0, bb = 0;
+        for (const t of [-1.5, 0, 1.5]) { sample(bx + nx * o + ux * t, by + ny * o + uy * t); r += rgb[0]; g += rgb[1]; bb += rgb[2]; }
+        const j = (o + M) * 3; prof[j] = r / 3; prof[j + 1] = g / 3; prof[j + 2] = bb / 3;
+      }
+      let best = 0, bo = 0;
+      for (let o = -R; o <= R; o++) {
+        let d = 0;
+        for (let c = 0; c < 3; c++) {
+          let l = 0, r = 0;
+          for (let k2 = 1; k2 <= WN; k2++) { l += prof[(o + M - k2) * 3 + c]; r += prof[(o + M + k2) * 3 + c]; }
+          d += Math.abs(l - r) / WN;
+        }
+        stp[o + M] = d / 3;
+        const wgt = stp[o + M] * (1 - (0.4 * Math.abs(o)) / R);
+        if (wgt > best) { best = wgt; bo = o; }
+      }
+      if (Math.abs(bo) >= R || stp[bo + M] < minStep) continue;
+      const dm = stp[bo + M - 1], d0 = stp[bo + M], dp = stp[bo + M + 1], den = dm - 2 * d0 + dp;
+      const off = bo + (den < 0 ? clamp((0.5 * (dm - dp)) / den, -0.5, 0.5) : 0);
+      pts.push([bx + nx * off, by + ny * off]);
+    }
+    if (pts.length < 8) return null;   // too faint here
+    let L = fitLinePts(pts), inl = pts;
+    for (let it = 0; it < 4; it++) {
+      const tol = it < 2 ? Math.max(2.5, R / 4) : 1.2;
+      const next = pts.filter((p) => Math.abs((p[0] - L.p[0]) * -L.d[1] + (p[1] - L.p[1]) * L.d[0]) < tol);
+      if (next.length < Math.max(6, pts.length * 0.4)) break;
+      inl = next; L = fitLinePts(inl);
+    }
+    return { L, quality: inl.length / tried };
+  }
+}
+function fitLinePts(pts) {
+  let mx = 0, my = 0;
+  for (const p of pts) { mx += p[0]; my += p[1]; }
+  mx /= pts.length; my /= pts.length;
+  let cxx = 0, cyy = 0, cxy = 0;
+  for (const p of pts) { const dx = p[0] - mx, dy = p[1] - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+  const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+  return { p: [mx, my], d: [Math.cos(ang), Math.sin(ang)] };
+}
+
+function quadFromFeature(g, w, h) {
+  const n = w * h;
+  g = boxBlur(boxBlur(g, w, h, 2), w, h, 2);
+  const t = otsu(g);
+  let bin = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bin[i] = g[i] > t ? 1 : 0;
+  bin = rankFilter(bin, w, h, 3, false); bin = rankFilter(bin, w, h, 3, true);  // open: cut thin bridges
+
+  // largest connected bright component
+  const lab = new Int32Array(n), stack = new Int32Array(n);
+  let label = 0, bestLabel = 0, bestArea = 0;
+  for (let s = 0; s < n; s++) {
+    if (!bin[s] || lab[s]) continue;
+    label++; let sp = 0, area = 0; stack[sp++] = s; lab[s] = label;
+    while (sp) {
+      const i = stack[--sp]; area++;
+      const x = i % w, y = (i / w) | 0;
+      if (x > 0 && bin[i - 1] && !lab[i - 1]) { lab[i - 1] = label; stack[sp++] = i - 1; }
+      if (x < w - 1 && bin[i + 1] && !lab[i + 1]) { lab[i + 1] = label; stack[sp++] = i + 1; }
+      if (y > 0 && bin[i - w] && !lab[i - w]) { lab[i - w] = label; stack[sp++] = i - w; }
+      if (y < h - 1 && bin[i + w] && !lab[i + w]) { lab[i + w] = label; stack[sp++] = i + w; }
+    }
+    if (area > bestArea) { bestArea = area; bestLabel = label; }
+  }
+  if (bestArea < 0.02 * n || bestArea > 0.97 * n) return null;
+
+  // outline points of the blob: extremes of every row and every column
+  const pts = [];
+  for (let y = 0; y < h; y++) {
+    let mn = -1, mx = -1;
+    for (let x = 0; x < w; x++) if (lab[y * w + x] === bestLabel) { if (mn < 0) mn = x; mx = x; }
+    if (mn >= 0) { pts.push([mn, y + 0.5]); pts.push([mx + 1, y + 0.5]); }
+  }
+  for (let x = 0; x < w; x++) {
+    let mn = -1, mx = -1;
+    for (let y = 0; y < h; y++) if (lab[y * w + x] === bestLabel) { if (mn < 0) mn = y; mx = y; }
+    if (mn >= 0) { pts.push([x + 0.5, mn]); pts.push([x + 0.5, mx + 1]); }
+  }
+  let hull = convexHull(pts);
+  if (hull.length < 4) return null;
+  hull = simplifyPolygon(hull, 90);
+  const q = maxAreaQuad(hull);
+  if (!q || quadArea(q) < 0.025 * n) return null;
+  return refineQuad(q, pts);
+}
+
+// Fit a straight line to the middle part of each side and intersect neighbouring lines.
+// Gives the true corner even when the corner itself is rounded (ID cards), folded or blurred.
+function refineQuad(q, pts) {
+  const lines = [];
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], len = dist(a, b);
+    if (len < 12) return q;
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len, sel = [];
+    for (const p of pts) {
+      const dx = p[0] - a[0], dy = p[1] - a[1], t = (dx * ux + dy * uy) / len, dn = Math.abs(dy * ux - dx * uy);
+      if (t > 0.15 && t < 0.85 && dn < 4) sel.push(p);
+    }
+    if (sel.length < 10) return q;
+    let mx = 0, my = 0;
+    for (const p of sel) { mx += p[0]; my += p[1]; }
+    mx /= sel.length; my /= sel.length;
+    let cxx = 0, cyy = 0, cxy = 0;
+    for (const p of sel) { const dx = p[0] - mx, dy = p[1] - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+    const ang = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    lines.push({ p: [mx, my], d: [Math.cos(ang), Math.sin(ang)] });
+  }
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    const L1 = lines[(i + 3) % 4], L2 = lines[i];   // corner i joins side i-1 and side i
+    const det = L2.d[0] * L1.d[1] - L1.d[0] * L2.d[1];
+    if (Math.abs(det) < 1e-3) return q;
+    const rx = L2.p[0] - L1.p[0], ry = L2.p[1] - L1.p[1];
+    const s = (L2.d[0] * ry - rx * L2.d[1]) / det;
+    const c = [L1.p[0] + L1.d[0] * s, L1.p[1] + L1.d[1] * s];
+    if (dist(c, q[i]) > 15) return q;
+    out.push(c);
+  }
+  return out;
+}
+
+/* ----------------------------- pipeline ----------------------------- */
+// True width/height of the paper from its perspective view (Zhang & He, whiteboard scanning).
+// Falls back to null when the camera geometry can't be recovered (e.g. photo taken straight on).
+function perspectiveAspect(quad, imgW, imgH) {
+  const [tl, tr, br, bl] = quad, u0 = imgW / 2, v0 = imgH / 2;
+  const m = (p) => [p[0] - u0, p[1] - v0, 1];
+  const m1 = m(tl), m2 = m(tr), m3 = m(bl), m4 = m(br);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const c14 = cross(m1, m4);
+  const k2 = dot(c14, m3) / dot(cross(m2, m4), m3), k3 = dot(c14, m2) / dot(cross(m3, m4), m2);
+  const n2 = [k2 * m2[0] - m1[0], k2 * m2[1] - m1[1], k2 - 1], n3 = [k3 * m3[0] - m1[0], k3 * m3[1] - m1[1], k3 - 1];
+  const maxDim = Math.max(imgW, imgH);
+  // focal length from the two vanishing points; when one of them is at infinity (camera tilted on one axis only)
+  // it can't be recovered, so assume a typical phone camera (~0.8 × long side of the photo)
+  let f2 = Math.min(Math.abs(n2[2]), Math.abs(n3[2])) > 0.06 ? -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]) : NaN;
+  if (!(f2 > 0) || Math.sqrt(f2) < 0.45 * maxDim || Math.sqrt(f2) > 2.5 * maxDim) f2 = (0.8 * maxDim) ** 2;
+  const r2 = (n2[0] * n2[0] / f2 + n2[1] * n2[1] / f2 + n2[2] * n2[2]) / (n3[0] * n3[0] / f2 + n3[1] * n3[1] / f2 + n3[2] * n3[2]);
+  return r2 > 0 && isFinite(r2) ? Math.sqrt(r2) : null;
+}
+
+function targetSize(page, maxLong) {
+  const [tl, tr, br, bl] = page.quad;
+  let w = Math.max(dist(tl, tr), dist(bl, br), 1), h = Math.max(dist(tl, bl), dist(tr, br), 1);
+  const est = perspectiveAspect(page.quad, page.w, page.h);
+  if (est && est > 0.15 && est < 7) {
+    // keep the measured size scale, correct only the proportions
+    const area = w * h; w = Math.sqrt(area * est); h = Math.sqrt(area / est);
+  }
+  const A4 = Math.SQRT2, ratio = Math.max(w, h) / Math.min(w, h);
+  if (page.aspect === 'a4' || (page.aspect === 'auto' && Math.abs(ratio - A4) / A4 < 0.08)) {
+    if (h >= w) w = h / A4; else h = w / A4;
+  }
+  const k = maxLong / Math.max(w, h);
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+function neededScale(page, outLong) {
+  const [tl, tr, br, bl] = page.quad;
+  const qLong = Math.max(dist(tl, tr), dist(bl, br), dist(tl, bl), dist(tr, br), 1);
+  return Math.min(1, (outLong * 1.25) / qLong);
+}
+function getSourceData(page, k) {
+  const w = Math.max(1, Math.round(page.w * k)), h = Math.max(1, Math.round(page.h * k));
+  const c = makeCanvas(w, h), cx = ctx2d(c);
+  cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+  cx.drawImage(page.src, 0, 0, w, h);
+  const img = cx.getImageData(0, 0, w, h);
+  freeCanvas(c);
+  return img;
+}
+
+function warpImage(src, quad, ow, oh) {
+  const H = homography([[0, 0], [ow, 0], [ow, oh], [0, oh]], quad) || homography([[0, 0], [ow, 0], [ow, oh], [0, oh]], [[0, 0], [src.width, 0], [src.width, src.height], [0, src.height]]);
+  const [a, b, c, d, e, f, g, hh] = H;
+  const sw = src.width, sh = src.height, s = src.data, out = new ImageData(ow, oh), o = out.data;
+  const maxX = sw - 1, maxY = sh - 1;
+  let p = 0;
+  for (let v = 0; v < oh; v++) {
+    const vv = v + 0.5;
+    for (let u = 0; u < ow; u++, p += 4) {
+      const uu = u + 0.5, den = g * uu + hh * vv + 1;
+      let x = (a * uu + b * vv + c) / den - 0.5, y = (d * uu + e * vv + f) / den - 0.5;
+      if (x < 0) x = 0; else if (x > maxX) x = maxX;
+      if (y < 0) y = 0; else if (y > maxY) y = maxY;
+      const x0 = x | 0, y0 = y | 0, x1 = x0 < maxX ? x0 + 1 : x0, y1 = y0 < maxY ? y0 + 1 : y0;
+      const fx = x - x0, fy = y - y0;
+      const i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      o[p] = s[i00] * w00 + s[i10] * w10 + s[i01] * w01 + s[i11] * w11;
+      o[p + 1] = s[i00 + 1] * w00 + s[i10 + 1] * w10 + s[i01 + 1] * w01 + s[i11 + 1] * w11;
+      o[p + 2] = s[i00 + 2] * w00 + s[i10 + 2] * w10 + s[i01 + 2] * w01 + s[i11 + 2] * w11;
+      o[p + 3] = 255;
+    }
+  }
+  return out;
+}
+
+// Estimate the paper's lighting (shadows, uneven light) so it can be divided out.
+function estimateBackground(img, shadow) {
+  const W = img.width, H = img.height, src = img.data;
+  if (!shadow) {
+    // global white balance only: bright percentile of each channel
+    const step = Math.max(1, Math.floor((W * H) / 200000));
+    const chans = [[], [], []];
+    for (let i = 0; i < W * H; i += step) for (let c = 0; c < 3; c++) chans[c].push(src[i * 4 + c]);
+    return { constant: chans.map((a) => Math.max(64, percentile(a, 0.97))) };
+  }
+  const S = 480, k = Math.min(1, S / Math.max(W, H));
+  const sw = Math.max(4, Math.round(W * k)), sh = Math.max(4, Math.round(H * k)), n = sw * sh;
+  const sm = makeCanvas(sw, sh), sx = ctx2d(sm), whole = imageDataToCanvas(img);
+  sx.imageSmoothingQuality = 'high'; sx.drawImage(whole, 0, 0, sw, sh);
+  const sd = sx.getImageData(0, 0, sw, sh).data;
+  freeCanvas(sm, whole);
+  const r = Math.max(2, Math.round(Math.max(sw, sh) / 90));
+  const out = new ImageData(sw, sh), od = out.data;
+  for (let ch = 0; ch < 3; ch++) {
+    let a = new Float32Array(n);
+    for (let i = 0; i < n; i++) a[i] = sd[i * 4 + ch];
+    a = rankFilter(a, sw, sh, r, true);   // remove dark text strokes
+    a = rankFilter(a, sw, sh, r, false);  // restore shadow edges (closing)
+    a = boxBlur(boxBlur(a, sw, sh, Math.max(1, r >> 1)), sw, sh, Math.max(1, r >> 1));
+    const paper = percentile(a, 0.9), floor = Math.max(20, paper * 0.3);  // keep large dark areas from washing out
+    for (let i = 0; i < n; i++) od[i * 4 + ch] = Math.max(a[i], floor);
+  }
+  for (let i = 0; i < n; i++) od[i * 4 + 3] = 255;
+  const full = makeCanvas(W, H), fx = ctx2d(full), small = imageDataToCanvas(out);
+  fx.imageSmoothingQuality = 'high'; fx.drawImage(small, 0, 0, W, H);
+  const data = fx.getImageData(0, 0, W, H).data;
+  freeCanvas(full, small);
+  return { data };
+}
+
+function buildLUT(black, white, brightness, contrast) {
+  black += contrast * 0.9; white -= contrast * 0.5;
+  if (white - black < 10) white = black + 10;
+  const gamma = Math.pow(2, -brightness / 40), lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) {
+    let t = (v - black) / (white - black); t = t < 0 ? 0 : t > 1 ? 1 : t;
+    lut[v] = Math.round(Math.pow(t, gamma) * 255);
+  }
+  return lut;
+}
+
+function enhance(img, bg, p) {
+  const W = img.width, H = img.height, s = img.data, out = new ImageData(W, H), o = out.data, n = W * H * 4;
+  if (p.mode === 'original') {
+    const lut = buildLUT(0, 255, p.brightness, p.contrast);
+    for (let i = 0; i < n; i += 4) { o[i] = lut[s[i]]; o[i + 1] = lut[s[i + 1]]; o[i + 2] = lut[s[i + 2]]; o[i + 3] = 255; }
+    return out;
+  }
+  const lut = buildLUT(p.black ?? 30, p.white ?? 228, p.brightness, p.contrast);
+  const T = 95 + p.threshold * 1.5, SAT = p.sat ?? 1.35, mode = p.mode;
+  const bd = bg.data, bc = bg.constant;
+  const k0 = bc ? 255 / bc[0] : 0, k1 = bc ? 255 / bc[1] : 0, k2 = bc ? 255 / bc[2] : 0;
+  for (let i = 0; i < n; i += 4) {
+    let r, g, b;
+    if (bd) { r = (s[i] * 255) / bd[i]; g = (s[i + 1] * 255) / bd[i + 1]; b = (s[i + 2] * 255) / bd[i + 2]; }
+    else { r = s[i] * k0; g = s[i + 1] * k1; b = s[i + 2] * k2; }
+    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    if (mode === 'color') {
+      r = lut[r | 0]; g = lut[g | 0]; b = lut[b | 0];
+      const m = (r + g + b) / 3;
+      o[i] = m + (r - m) * SAT; o[i + 1] = m + (g - m) * SAT; o[i + 2] = m + (b - m) * SAT;
+    } else {
+      const y = 0.299 * r + 0.587 * g + 0.114 * b;
+      const v = mode === 'gray' ? lut[y | 0] : (y < T ? 0 : 255);
+      o[i] = o[i + 1] = o[i + 2] = v;
+    }
+    o[i + 3] = 255;
+  }
+  return out;
+}
+
+function rotateCanvas(src, rot) {
+  rot = ((rot % 360) + 360) % 360;
+  if (!rot) return src;
+  const w = src.width, h = src.height, c = rot % 180 ? makeCanvas(h, w) : makeCanvas(w, h), x = c.getContext('2d');
+  x.translate(c.width / 2, c.height / 2); x.rotate((rot * Math.PI) / 180); x.drawImage(src, -w / 2, -h / 2);
+  return c;
+}
+function scaledQuad(page, s) { return page.quad.map(([x, y]) => [x * s, y * s]); }
+
+// Full render without caching (export, print, thumbnails)
+function renderPage(page, outLong) {
+  const src = getSourceData(page, neededScale(page, outLong));
+  const { w, h } = targetSize(page, outLong);
+  const warp = warpImage(src, scaledQuad(page, src.width / page.w), w, h);
+  const bg = page.mode === 'original' ? null : estimateBackground(warp, page.shadow);
+  const flat = imageDataToCanvas(enhance(warp, bg, page)), out = rotateCanvas(flat, page.rotation);
+  if (out !== flat) freeCanvas(flat);
+  return out;
+}
+
+// Preview render with per-stage caching so slider changes stay fast
+function renderPreview(page) {
+  const c = page._c || (page._c = {});
+  const need = neededScale(page, PREVIEW_LONG);
+  if (!c.src || need > c.srcK * 1.15 || need < c.srcK / 1.6) { c.src = getSourceData(page, need); c.srcK = need; c.wk = null; }
+  const wk = JSON.stringify([page.quad, page.aspect, c.srcK]);
+  if (c.wk !== wk) {
+    const { w, h } = targetSize(page, PREVIEW_LONG);
+    c.warp = warpImage(c.src, scaledQuad(page, c.src.width / page.w), w, h); c.wk = wk; c.bk = null;
+  }
+  const bk = wk + '|' + page.shadow + '|' + (page.mode === 'original');
+  if (c.bk !== bk) { c.bg = page.mode === 'original' ? null : estimateBackground(c.warp, page.shadow); c.bk = bk; c.ek = null; }
+  const ek = bk + '|' + page.mode + '|' + page.brightness + '|' + page.contrast + '|' + page.threshold;
+  if (c.ek !== ek) { c.enh = imageDataToCanvas(enhance(c.warp, c.bg, page)); c.ek = ek; }
+  return rotateCanvas(c.enh, page.rotation);
+}
+
+/* ----------------------------- loading ----------------------------- */
+async function loadBitmap(file) {
+  let bmp = await createImageBitmap(file);
+  const long = Math.max(bmp.width, bmp.height);
+  if (long > MAX_SRC) {
+    const k = MAX_SRC / long, w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    let b2 = null;
+    try { b2 = await createImageBitmap(bmp, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); } catch (e) { b2 = null; }
+    if (!b2 || b2.width !== w) {   // some browsers (older Safari) ignore the resize options
+      if (b2) b2.close();
+      const c = makeCanvas(w, h), x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
+      b2 = await createImageBitmap(c); freeCanvas(c);
+    }
+    bmp.close(); bmp = b2;
+  }
+  return bmp;
+}
+
+async function addFiles(fileList) {
+  const files = [...fileList].filter((f) => f && (f.type.startsWith('image/') || /\.(jpe?g|png|webp|bmp|gif|heic|heif|tiff?)$/i.test(f.name)));
+  if (!files.length) { toast('ไม่พบไฟล์รูปภาพ'); return; }
+  const firstNew = state.pages.length, failed = [];
+  showBusy(`กำลังโหลดรูป 0/${files.length}`);
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    els.busyText.textContent = `กำลังโหลดรูป ${i + 1}/${files.length}`;
+    await nextPaint();
+    try {
+      const bmp = await loadBitmap(f);
+      const page = { id: state.nextId++, name: f.name || 'รูปที่วาง', src: bmp, w: bmp.width, h: bmp.height, ...DEFAULTS, quad: null, thumb: null, thumbStale: true, _c: null };
+      page.quad = detectQuad(page) || fullQuad(page);
+      page.thumb = quickThumb(page);
+      state.pages.push(page);
+    } catch (e) {
+      console.error(e); failed.push(f.name);
+    }
+  }
+  hideBusy();
+  renderPageList();
+  if (failed.length) {
+    const heic = failed.some((n) => /\.hei[cf]$/i.test(n));
+    toast(heic ? 'เปิดไฟล์ HEIC (iPhone) ไม่ได้ ตั้งค่ากล้อง iPhone เป็น "เข้ากันได้มากที่สุด" หรือส่งรูปผ่าน LINE ก่อน' : `เปิดไม่ได้ ${failed.length} ไฟล์: ${failed.join(', ')}`, 6000);
+  }
+  if (state.pages.length > firstNew) {
+    // on a phone, show the new page's corners first (most likely to need a check); the result is one tap away
+    if (isMobile()) setView('src');
+    selectPage(firstNew); queueThumbs();
+  }
+}
+
+function quickThumb(page) {
+  const k = THUMB_LONG / Math.max(page.w, page.h), c = makeCanvas(Math.round(page.w * k), Math.round(page.h * k));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(page.src, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.75);
+  freeCanvas(c);
+  return url;
+}
+function setThumbFromCanvas(page, cv) {
+  const k = THUMB_LONG / Math.max(cv.width, cv.height), c = makeCanvas(Math.max(1, Math.round(cv.width * k)), Math.max(1, Math.round(cv.height * k)));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height);
+  page.thumb = c.toDataURL('image/jpeg', 0.8); page.thumbStale = false;
+  freeCanvas(c);
+  const img = els.thumbs.querySelector(`.thumb[data-id="${page.id}"] img`);
+  if (img) img.src = page.thumb;
+}
+let thumbBusy = false;
+async function queueThumbs() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  try {
+    for (;;) {
+      await sleep(30);
+      const p = state.pages.find((x) => x.thumbStale && x !== curPage());
+      if (!p) break;
+      const cv = renderPage(p, THUMB_LONG * 2);
+      setThumbFromCanvas(p, cv); freeCanvas(cv);
+    }
+  } finally { thumbBusy = false; }
+}
+
+/* ----------------------------- page list ----------------------------- */
+let dragId = null;
+function renderPageList() {
+  els.thumbs.innerHTML = '';
+  state.pages.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'thumb' + (i === state.cur ? ' active' : '');
+    el.dataset.id = p.id; el.draggable = true; el.title = p.name;
+    el.innerHTML = '<span class="num"></span><img alt=""><button class="del" title="ลบหน้านี้">✕</button>';
+    el.querySelector('.num').textContent = i + 1;
+    el.querySelector('img').src = p.thumb || '';
+    el.addEventListener('click', () => selectPage(state.pages.indexOf(p)));
+    el.querySelector('.del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isMobile() && !confirm(`ลบหน้า ${state.pages.indexOf(p) + 1}?`)) return;   // easy to hit by mistake with a finger
+      deletePage(p);
+    });
+    el.addEventListener('dragstart', (e) => { dragId = p.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'page'); el.classList.add('dragging'); });
+    el.addEventListener('dragend', () => { dragId = null; els.thumbs.querySelectorAll('.thumb').forEach((t) => t.classList.remove('dragging', 'drop-before', 'drop-after')); });
+    el.addEventListener('dragover', (e) => {
+      if (dragId == null) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      el.classList.toggle('drop-before', !after); el.classList.toggle('drop-after', after);
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop-before', 'drop-after'));
+    el.addEventListener('drop', (e) => {
+      if (dragId == null) return;
+      e.preventDefault(); e.stopPropagation();
+      const r = el.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      const cur = curPage(), from = state.pages.findIndex((x) => x.id === dragId);
+      if (from < 0 || state.pages[from] === p) return;
+      const [moved] = state.pages.splice(from, 1);
+      const to = state.pages.indexOf(p) + (after ? 1 : 0);
+      state.pages.splice(to, 0, moved);
+      state.cur = state.pages.indexOf(cur);
+      dragId = null; renderPageList(); syncPanel();
+    });
+    els.thumbs.appendChild(el);
+  });
+  els.pageCount.textContent = `${state.pages.length} หน้า`;
+  applyModeUI();
+}
+
+function selectPage(i) {
+  if (!state.pages.length) { state.cur = -1; renderPageList(); syncPanel(); return; }
+  i = clamp(i, 0, state.pages.length - 1);
+  const prev = curPage();
+  if (prev && prev !== state.pages[i]) { prev._c = null; freeCanvas(prev._disp); prev._disp = null; }   // free memory of the page we leave
+  state.cur = i;
+  els.thumbs.querySelectorAll('.thumb').forEach((t, k) => t.classList.toggle('active', k === i));
+  const active = els.thumbs.children[i]; if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  syncPanel();
+  requestAnimationFrame(() => { layoutEditor(); schedulePreview(); });
+}
+
+function deletePage(p) {
+  const i = state.pages.indexOf(p); if (i < 0) return;
+  const wasCur = i === state.cur;
+  state.pages.splice(i, 1);
+  try { p.src.close(); } catch (e) { /* ignore */ }
+  freeCanvas(p._disp); p._disp = null; p._c = null;
+  if (state.cur > i || (wasCur && state.cur >= state.pages.length)) state.cur--;
+  renderPageList();
+  if (state.pages.length) selectPage(Math.max(0, state.cur)); else { state.cur = -1; syncPanel(); }
+}
+
+/* ----------------------------- side panel ----------------------------- */
+function syncPanel() {
+  const p = curPage();
+  els.pageLabel.textContent = p ? `หน้า ${state.cur + 1} / ${state.pages.length}` : 'ยังไม่มีหน้า';
+  if (!p) return;
+  els.modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === p.mode));
+  els.shadow.checked = p.shadow;
+  els.brightness.value = p.brightness; els.valBrightness.textContent = p.brightness;
+  els.contrast.value = p.contrast; els.valContrast.textContent = p.contrast;
+  els.threshold.value = p.threshold; els.valThreshold.textContent = p.threshold;
+  els.aspect.value = p.aspect;
+  const bw = p.mode === 'bw';
+  els.rowThreshold.hidden = !bw;
+  els.rowBrightness.hidden = els.rowContrast.hidden = bw;
+  els.shadowRow.hidden = p.mode === 'original';
+}
+function setProp(prop, value) {
+  const p = curPage(); if (!p) return;
+  p[prop] = value; p.thumbStale = true;
+  syncPanel(); schedulePreview();
+}
+
+/* ----------------------------- preview ----------------------------- */
+let pvPending = false;
+function schedulePreview() {
+  if (pvPending) return;
+  pvPending = true; els.outWrap.classList.add('busy');
+  nextPaint().then(() => {
+    pvPending = false;
+    if (appMode === 'card') {
+      try { renderCardPreview(); } catch (e) { console.error(e); toast('ประมวลผลภาพบัตรไม่สำเร็จ: ' + e.message); }
+      els.outWrap.classList.remove('busy'); return;
+    }
+    const p = curPage();
+    if (!p) { els.outWrap.classList.remove('busy'); return; }
+    try {
+      const cv = renderPreview(p);
+      els.outCanvas.width = cv.width; els.outCanvas.height = cv.height;
+      els.outCanvas.getContext('2d').drawImage(cv, 0, 0);
+      const ratio = Math.max(cv.width, cv.height) / Math.min(cv.width, cv.height);
+      els.outInfo.textContent = Math.abs(ratio - Math.SQRT2) < 0.01 ? 'สัดส่วน A4' : '';
+      setThumbFromCanvas(p, cv);
+      if (!p._c || cv !== p._c.enh) freeCanvas(cv);   // a rotated copy; the unrotated one stays cached
+    } catch (e) { console.error(e); toast('ประมวลผลภาพไม่สำเร็จ: ' + e.message); }
+    els.outWrap.classList.remove('busy');
+  });
+}
+
+/* ----------------------------- corner editor ----------------------------- */
+const ed = { dpr: 1, cw: 0, ch: 0, scale: 1, ox: 0, oy: 0, drag: null, hover: null, ctx: els.srcCanvas.getContext('2d') };
+const toScreen = (pt) => [ed.ox + pt[0] * ed.scale, ed.oy + pt[1] * ed.scale];
+const toImage = (x, y) => [(x - ed.ox) / ed.scale, (y - ed.oy) / ed.scale];
+
+function layoutEditor() {
+  const r = els.srcWrap.getBoundingClientRect(), p = editTarget();
+  ed.dpr = window.devicePixelRatio || 1; ed.cw = r.width; ed.ch = r.height;
+  els.srcCanvas.width = Math.max(1, Math.round(r.width * ed.dpr));
+  els.srcCanvas.height = Math.max(1, Math.round(r.height * ed.dpr));
+  if (p) {
+    const pad = isMobile() ? 20 : 24;
+    ed.scale = Math.max(0.001, Math.min((r.width - 2 * pad) / p.w, (r.height - 2 * pad) / p.h));
+    ed.ox = (r.width - p.w * ed.scale) / 2; ed.oy = (r.height - p.h * ed.scale) / 2;
+  }
+  drawEditor();
+}
+
+function quadPath(c, q) { c.beginPath(); c.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) c.lineTo(q[i][0], q[i][1]); c.closePath(); }
+
+// A copy of the photo at about screen size: redrawing a 12-megapixel photo on every finger move is slow on phones.
+function editorImage(p) {
+  const long = Math.max(p.w, p.h), need = Math.ceil(long * ed.scale * ed.dpr);
+  if (need >= long * 0.7) return p.src;
+  const d = p._disp, dl = d ? Math.max(d.width, d.height) : 0;
+  if (dl >= need && dl <= need * 2) return d;
+  freeCanvas(d);
+  const k = Math.min(1, (need * 1.3) / long), c = makeCanvas(Math.max(1, Math.round(p.w * k)), Math.max(1, Math.round(p.h * k)));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(p.src, 0, 0, c.width, c.height);
+  return (p._disp = c);
+}
+
+function drawEditor() {
+  const c = ed.ctx, p = editTarget();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, els.srcCanvas.width, els.srcCanvas.height);
+  if (!p) return;
+  c.setTransform(ed.dpr, 0, 0, ed.dpr, 0, 0);
+  c.imageSmoothingQuality = 'high';
+  const iw = p.w * ed.scale, ih = p.h * ed.scale, big = isMobile() ? 1.25 : 1;
+  c.drawImage(editorImage(p), ed.ox, ed.oy, iw, ih);
+  const q = p.quad.map(toScreen);
+  // dim outside the document
+  c.save(); c.beginPath(); c.rect(ed.ox, ed.oy, iw, ih);
+  c.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) c.lineTo(q[i][0], q[i][1]); c.closePath();
+  c.fillStyle = 'rgba(10,15,30,0.55)'; c.fill('evenodd'); c.restore();
+  c.lineWidth = 2; c.strokeStyle = '#3b82f6'; quadPath(c, q); c.stroke();
+  // edge handles
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const on = (ed.hover && ed.hover.kind === 'e' && ed.hover.i === i) || (ed.drag && ed.drag.kind === 'e' && ed.drag.i === i);
+    c.beginPath(); c.arc(mx, my, (on ? 8 : 6) * big, 0, Math.PI * 2);
+    c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#2563eb'; c.stroke();
+  }
+  // corner handles
+  for (let i = 0; i < 4; i++) {
+    const on = (ed.hover && ed.hover.kind === 'c' && ed.hover.i === i) || (ed.drag && ed.drag.kind === 'c' && ed.drag.i === i);
+    c.beginPath(); c.arc(q[i][0], q[i][1], (on ? 13 : 10) * big, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(37,99,235,0.35)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+    c.beginPath(); c.arc(q[i][0], q[i][1], 2.5, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
+  }
+  if (ed.drag) {
+    let pt;
+    if (ed.drag.kind === 'c') pt = p.quad[ed.drag.i];
+    else { const a = p.quad[ed.drag.i], b = p.quad[(ed.drag.i + 1) % 4]; pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+    drawLoupe(p, pt);
+  }
+}
+
+function drawLoupe(p, pt) {
+  const c = ed.ctx, R = 70, Z = 3.5;
+  const sx = ed.ox + pt[0] * ed.scale, sy = ed.oy + pt[1] * ed.scale;
+  let lx = R + 14, ly = R + 14;
+  if (sx < lx + R + 40 && sy < ly + R + 40) lx = ed.cw - R - 14;
+  const zs = ed.scale * Z, half = R / zs;
+  c.save();
+  c.beginPath(); c.arc(lx, ly, R, 0, Math.PI * 2); c.clip();
+  c.fillStyle = '#111'; c.fillRect(lx - R, ly - R, 2 * R, 2 * R);
+  c.drawImage(p.src, pt[0] - half, pt[1] - half, 2 * half, 2 * half, lx - R, ly - R, 2 * R, 2 * R);
+  const lq = p.quad.map(([x, y]) => [lx + (x - pt[0]) * zs, ly + (y - pt[1]) * zs]);
+  c.lineWidth = 1.5; c.strokeStyle = '#3b82f6'; quadPath(c, lq); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(lx - 12, ly); c.lineTo(lx + 12, ly); c.moveTo(lx, ly - 12); c.lineTo(lx, ly + 12); c.stroke();
+  c.restore();
+  c.beginPath(); c.arc(lx, ly, R, 0, Math.PI * 2); c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke();
+}
+
+// nearest handle under the pointer; a finger gets a much larger reach than a mouse
+function hitTest(x, y, touch) {
+  const p = editTarget(); if (!p) return null;
+  const q = p.quad.map(toScreen), rc = touch ? 34 : 20, re = touch ? 26 : 16;
+  let best = null, bd = Infinity;
+  for (let i = 0; i < 4; i++) {
+    const d = Math.hypot(x - q[i][0], y - q[i][1]);
+    if (d <= rc && d < bd) { bd = d; best = { kind: 'c', i }; }
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], d = Math.hypot(x - (a[0] + b[0]) / 2, y - (a[1] + b[1]) / 2);
+    if (d <= re && d < bd - 6) { bd = d; best = { kind: 'e', i }; }   // corners win near a tie
+  }
+  return best;
+}
+function localXY(e) { const r = els.srcCanvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+els.srcCanvas.addEventListener('pointerdown', (e) => {
+  const p = editTarget(); if (!p) return;
+  const [x, y] = localXY(e), h = hitTest(x, y, e.pointerType !== 'mouse');
+  if (!h) return;
+  e.preventDefault(); els.srcCanvas.setPointerCapture(e.pointerId);
+  ed.drag = { ...h, start: p.quad.map((v) => v.slice()), sx: x, sy: y };
+  drawEditor();
+});
+els.srcCanvas.addEventListener('pointermove', (e) => {
+  const p = editTarget(); if (!p) return;
+  const [x, y] = localXY(e);
+  if (ed.drag) {
+    // handles move with the pointer but keep their offset from it, so a finger never hides the point it moves
+    const d = ed.drag, dx = (x - d.sx) / ed.scale, dy = (y - d.sy) / ed.scale;
+    for (const j of d.kind === 'c' ? [d.i] : [d.i, (d.i + 1) % 4]) p.quad[j] = [clamp(d.start[j][0] + dx, 0, p.w), clamp(d.start[j][1] + dy, 0, p.h)];
+    drawEditor();
+  } else {
+    if (e.pointerType !== 'mouse') return;   // hover highlight is for the mouse only
+    const h = hitTest(x, y, false), changed = JSON.stringify(h) !== JSON.stringify(ed.hover);
+    ed.hover = h; els.srcCanvas.style.cursor = h ? 'grab' : 'default';
+    if (changed) drawEditor();
+  }
+});
+function endDrag() {
+  const p = editTarget();
+  if (!ed.drag || !p) { ed.drag = null; return; }
+  ed.drag = null;
+  if (quadArea(p.quad) > 16) p.quad = orderQuad(p.quad);
+  p.thumbStale = true;
+  drawEditor(); schedulePreview();
+}
+els.srcCanvas.addEventListener('pointerup', endDrag);
+els.srcCanvas.addEventListener('pointercancel', endDrag);
+new ResizeObserver(() => { if (!els.editor.hidden) layoutEditor(); }).observe(els.srcWrap);
+
+/* ----------------------------- saving files ----------------------------- */
+async function pickSaveHandle(name, mime, ext, desc) {
+  if (!window.showSaveFilePicker) return null;
+  try {
+    return await window.showSaveFilePicker({ suggestedName: name, types: [{ description: desc, accept: { [mime]: [ext] } }] });
+  } catch (e) {
+    if (e.name === 'AbortError') return 'cancel';
+    return null;
+  }
+}
+async function writeOut(handle, blob, name) {
+  if (handle && handle !== 'cancel') {
+    try {
+      const w = await handle.createWritable(); await w.write(blob); await w.close();
+      toast(`บันทึกแล้ว: ${handle.name}`);
+      return;
+    } catch (e) {
+      console.warn('save dialog could not write, downloading instead', e);   // some browsers allow the picker but not the write
+    }
+  }
+  // phones have no save dialog: offer the share sheet (LINE, mail, Files, print...) next to a plain download
+  if (!handle) {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { offerShare(file); return; }
+  }
+  downloadBlob(blob, name);
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`บันทึกไปที่โฟลเดอร์ Downloads: ${name}`, 4000);
+}
+const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+let shareFile = null;
+// The share sheet must be opened by a fresh tap (building a PDF takes longer than the browser waits), hence this dialog.
+function offerShare(file, note) {
+  shareFile = file;
+  $('#shareName').textContent = `${file.name} · ${fmtSize(file.size)}`;
+  $('#shareNote').textContent = note || 'กด "แชร์ / บันทึก" เพื่อส่งทาง LINE หรืออีเมล บันทึกลงไฟล์ หรือสั่งพิมพ์';
+  $('#shareDlg').hidden = false;
+}
+function closeShare() { $('#shareDlg').hidden = true; shareFile = null; }
+$('#shareGo').onclick = async () => {
+  if (!shareFile) return;
+  try { await navigator.share({ files: [shareFile] }); closeShare(); }
+  catch (e) { if (e.name !== 'AbortError') { console.warn(e); toast('เปิดเมนูแชร์ไม่ได้ ลองกด "ดาวน์โหลด" แทน', 4000); } }
+};
+$('#shareDl').onclick = () => { if (shareFile) downloadBlob(shareFile, shareFile.name); closeShare(); };
+$('#shareClose').onclick = closeShare;
+$('#shareDlg').onclick = (e) => { if (e.target.id === 'shareDlg') closeShare(); };   // tap outside the box
+const canvasBlob = (cv, type, q) => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), type, q));
+
+/* ----------------------------- PDF writer ----------------------------- */
+async function deflate(u8) {
+  const stream = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function encodeForPdf(cv, bw) {
+  const w = cv.width, h = cv.height;
+  if (bw && typeof CompressionStream !== 'undefined') {
+    const d = ctx2d(cv).getImageData(0, 0, w, h).data, rowBytes = (w + 7) >> 3, bits = new Uint8Array(rowBytes * h);
+    for (let y = 0; y < h; y++) {
+      const ro = y * rowBytes, po = y * w * 4;
+      for (let x = 0; x < w; x++) if (d[po + x * 4] >= 128) bits[ro + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+    return { w, h, kind: 'bw', bytes: await deflate(bits) };
+  }
+  const blob = await canvasBlob(cv, 'image/jpeg', 0.88);
+  return { w, h, kind: 'jpeg', bytes: new Uint8Array(await blob.arrayBuffer()) };
+}
+function pdfPageSize(im, paper, dpi, marginPt) {
+  if (paper === 'fit') return [(im.w / dpi) * 72 + 2 * marginPt, (im.h / dpi) * 72 + 2 * marginPt];
+  const [wmm, hmm] = PAPER_MM[paper] || PAPER_MM.a4;
+  let W = (wmm / 25.4) * 72, H = (hmm / 25.4) * 72;
+  if (im.w > im.h) [W, H] = [H, W];
+  return [W, H];
+}
+function buildPdf(imgs, { paper, marginMm, dpi }) {
+  const enc = new TextEncoder(), chunks = [], offsets = [];
+  let off = 0;
+  const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; chunks.push(b); off += b.length; };
+  const obj = (num, body) => { offsets[num] = off; push(`${num} 0 obj\n`); body(); push('\nendobj\n'); };
+  const f = (n) => (Math.round(n * 100) / 100).toString();
+  const nObj = 2 + imgs.length * 3, m = (marginMm / 25.4) * 72;
+  push('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => push(`<< /Type /Pages /Kids [${imgs.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${imgs.length} >>`));
+  imgs.forEach((im, i) => {
+    const [PW, PH] = pdfPageSize(im, paper, dpi, m);
+    const s = Math.min((PW - 2 * m) / im.w, (PH - 2 * m) / im.h);
+    let dw = im.w * s, dh = im.h * s, x = (PW - dw) / 2, y = (PH - dh) / 2;
+    if (im.fullPage) { dw = PW; dh = PH; x = 0; y = 0; }   // image already laid out at true size for the whole sheet
+    const pn = 3 + i * 3, inum = pn + 1, cn = pn + 2;
+    obj(pn, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(PW)} ${f(PH)}] /Resources << /XObject << /Im${i} ${inum} 0 R >> >> /Contents ${cn} 0 R >>`));
+    obj(inum, () => {
+      const dict = im.kind === 'jpeg' ? '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode' : '/ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode';
+      push(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} ${dict} /Length ${im.bytes.length} >>\nstream\n`);
+      push(im.bytes); push('\nendstream');
+    });
+    const content = `q ${f(dw)} 0 0 ${f(dh)} ${f(x)} ${f(y)} cm /Im${i} Do Q`;
+    obj(cn, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+  });
+  const xref = off;
+  let x = `xref\n0 ${nObj + 1}\n0000000000 65535 f \n`;
+  for (let k = 1; k <= nObj; k++) x += String(offsets[k]).padStart(10, '0') + ' 00000 n \n';
+  push(x);
+  push(`trailer\n<< /Size ${nObj + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(chunks, { type: 'application/pdf' });
+}
+function exportLongPx() {
+  const dpi = +els.quality.value, paper = els.paper.value === 'letter' ? 'letter' : 'a4';
+  return Math.round((PAPER_MM[paper][1] / 25.4) * dpi);
+}
+
+async function exportPdf(forPrint = false) {
+  if (!state.pages.length) return toast('ยังไม่มีหน้าเอกสาร');
+  const name = `เอกสาร_${stamp()}.pdf`;
+  const handle = forPrint ? null : await pickSaveHandle(name, 'application/pdf', '.pdf', 'ไฟล์ PDF');
+  if (handle === 'cancel') return;
+  try {
+    const dpi = +els.quality.value, longPx = exportLongPx(), imgs = [];
+    for (let i = 0; i < state.pages.length; i++) {
+      showBusy(`กำลังสร้าง PDF... หน้า ${i + 1}/${state.pages.length}`);
+      await nextPaint();
+      const p = state.pages[i], cv = renderPage(p, longPx);
+      imgs.push(await encodeForPdf(cv, p.mode === 'bw'));
+      freeCanvas(cv);
+    }
+    showBusy('กำลังบันทึกไฟล์...'); await nextPaint();
+    const blob = buildPdf(imgs, { paper: els.paper.value, marginMm: +els.margin.value, dpi });
+    if (forPrint) offerShare(new File([blob], name, { type: 'application/pdf' }), PRINT_NOTE);
+    else await writeOut(handle, blob, name);
+  } catch (e) {
+    console.error(e); toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 5000);
+  } finally { hideBusy(); }
+}
+
+async function saveCurrentImage() {
+  const p = curPage(); if (!p) return;
+  const png = p.mode === 'bw', ext = png ? '.png' : '.jpg', mime = png ? 'image/png' : 'image/jpeg';
+  const name = `เอกสาร_${stamp()}_หน้า${state.cur + 1}${ext}`;
+  const handle = await pickSaveHandle(name, mime, ext, 'รูปภาพ');
+  if (handle === 'cancel') return;
+  try {
+    showBusy('กำลังสร้างรูป...'); await nextPaint();
+    const cv = renderPage(p, exportLongPx()), blob = await canvasBlob(cv, mime, 0.92);
+    freeCanvas(cv);
+    await writeOut(handle, blob, name);
+  } catch (e) { console.error(e); toast('บันทึกรูปไม่สำเร็จ: ' + e.message); }
+  finally { hideBusy(); }
+}
+
+/* ----------------------------- printing ----------------------------- */
+// The pages to print live in #printArea. A phone's print dialog may lay the page out again after window.print()
+// has returned, so there they are kept for a while; a newer print job replaces them.
+let printJob = 0, printUrls = [];
+function clearPrintArea() { els.printArea.innerHTML = ''; printUrls.forEach((u) => URL.revokeObjectURL(u)); printUrls = []; }
+function releasePrintArea(job) { setTimeout(() => { if (job === printJob) clearPrintArea(); }, isMobile() ? 120000 : 1500); }
+
+async function printAll() {
+  if (!state.pages.length) return;
+  if (PRINT_VIA_PDF) return exportPdf(true);
+  const paper = els.paper.value === 'letter' ? 'letter' : 'a4', [wmm, hmm] = PAPER_MM[paper], mm = +els.margin.value;
+  const longPx = exportLongPx(), job = ++printJob;
+  clearPrintArea();
+  try {
+    for (let i = 0; i < state.pages.length; i++) {
+      showBusy(`กำลังเตรียมพิมพ์... หน้า ${i + 1}/${state.pages.length}`);
+      await nextPaint();
+      const p = state.pages[i];
+      let cv = renderPage(p, longPx);
+      if (cv.width > cv.height) { const r = rotateCanvas(cv, 90); freeCanvas(cv); cv = r; }   // landscape pages are turned to fill a portrait sheet
+      const blob = await canvasBlob(cv, p.mode === 'bw' ? 'image/png' : 'image/jpeg', 0.92);
+      freeCanvas(cv);
+      const url = URL.createObjectURL(blob); printUrls.push(url);
+      const div = document.createElement('div'); div.className = 'print-page';
+      const img = new Image(); img.src = url; div.appendChild(img); els.printArea.appendChild(div);
+      await img.decode();
+    }
+    els.printStyle.textContent = `@media print { @page { size: ${paper === 'letter' ? 'letter' : 'A4'} portrait; margin: 0; }
+      .print-page { width: ${wmm}mm; height: ${hmm - 0.6}mm; padding: ${mm}mm; } }`;
+    hideBusy(); await nextPaint();
+    window.print();
+  } catch (e) { console.error(e); toast('เตรียมพิมพ์ไม่สำเร็จ: ' + e.message); }
+  finally {
+    hideBusy();
+    releasePrintArea(job);
+  }
+}
+
+/* =====================================================================
+   ID card copy mode: real-size card(s) on an A4 sheet, like a photocopy
+   ===================================================================== */
+const CARD_W = 85.6, CARD_H = 53.98, CARD_R = 3.18;   // ISO/IEC 7810 ID-1 (Thai ID card, driving licence), mm
+const CARD_TOP = 40, CARD_GAP = 10;                    // where the cards sit on the sheet, mm
+const THAI_FONT = '"Leelawadee UI", Leelawadee, Tahoma, "Noto Sans Thai", sans-serif';
+// text printed on the copy ("สำเนาถูกต้อง", watermark): Angsana New, as on Thai office paperwork
+// phones have no Angsana New (a Windows font): they fall back to their own Thai font (Thonburi on iPhone, Noto on Android)
+const PRINT_FONT = '"Angsana New", AngsanaUPC, "TH Sarabun New", "TH SarabunPSK", Sarabun, Tahoma, Thonburi, "Noto Sans Thai", sans-serif';
+function fontInstalled(name) {
+  const c = makeCanvas(10, 10).getContext('2d'), t = 'สำเนาถูกต้อง Angsana 123';
+  c.font = '40px monospace'; const base = c.measureText(t).width;
+  c.font = `40px "${name}", monospace`;
+  return Math.abs(c.measureText(t).width - base) > 0.5;
+}
+const SIDE_NAME = { front: 'หน้าบัตร', back: 'หลังบัตร' };
+const CARD_PREF_KEYS = ['sides', 'mode', 'brightness', 'contrast', 'threshold', 'certify', 'watermark', 'wmText', 'wmStrength'];
+let appMode = 'doc';
+const card = { sides: 2, front: null, back: null, active: 'front', mode: 'gray', brightness: 0, contrast: 0, threshold: 55, certify: true, watermark: false, wmText: '', wmStrength: 60 };
+try {
+  const saved = JSON.parse(localStorage.getItem('docscan.card') || '{}');
+  for (const k of CARD_PREF_KEYS) if (k in saved) card[k] = saved[k];
+} catch (e) { /* ignore */ }
+function saveCardPrefs() {
+  try { localStorage.setItem('docscan.card', JSON.stringify(Object.fromEntries(CARD_PREF_KEYS.map((k) => [k, card[k]])))); } catch (e) { /* ignore */ }
+}
+const cardEls = {
+  sides: [...document.querySelectorAll('[data-sides]')], cmodes: [...document.querySelectorAll('[data-cmode]')], slots: [...document.querySelectorAll('.slot')],
+  brightness: $('#cBrightness'), contrast: $('#cContrast'), threshold: $('#cThreshold'), vB: $('#cValB'), vC: $('#cValC'), vT: $('#cValT'),
+  rowB: $('#cRowB'), rowC: $('#cRowC'), rowT: $('#cRowT'), certify: $('#cCertify'), watermark: $('#cWatermark'), wmText: $('#cWmText'),
+  wmStrength: $('#cWmStrength'), vWm: $('#cValWm'), rowWm: $('#cRowWm'),
+};
+
+// whatever the corner editor is working on: a document page, or the selected side of the card
+function editTarget() { return appMode === 'card' ? card[card.active] : curPage(); }
+
+// Card corners in output order. A card photographed standing up is turned to lie flat; "flip" turns it 180°.
+function cardQuad(slot) {
+  let q = slot.quad.map((p) => p.slice());
+  const horiz = dist(q[0], q[1]) + dist(q[3], q[2]), vert = dist(q[0], q[3]) + dist(q[1], q[2]);
+  const turns = (vert > horiz ? 1 : 0) + (slot.flip ? 2 : 0);
+  for (let i = 0; i < turns; i++) q = [q[3], q[0], q[1], q[2]];
+  return q;
+}
+
+// Lighting correction for cards: a smooth curved surface fitted to the bright card background.
+// Unlike the document shadow remover it can't "explain away" the portrait photo, so the face stays dark.
+function estimateSmoothBg(img) {
+  const W = img.width, H = img.height, d = img.data, GX = 16, GY = 10, gw = 64, gh = 40;
+  const feats = (x, y) => [1, x, y, x * x, y * y, x * y];
+  const small = new ImageData(gw, gh), sd = small.data;
+  for (let ch = 0; ch < 3; ch++) {
+    const X = [], V = [];
+    for (let by = 0; by < GY; by++) for (let bx = 0; bx < GX; bx++) {
+      const x0 = Math.floor((bx * W) / GX), x1 = Math.max(x0 + 1, Math.floor(((bx + 1) * W) / GX));
+      const y0 = Math.floor((by * H) / GY), y1 = Math.max(y0 + 1, Math.floor(((by + 1) * H) / GY));
+      const sx = Math.max(1, ((x1 - x0) / 16) | 0), sy = Math.max(1, ((y1 - y0) / 16) | 0), vals = [];
+      for (let y = y0; y < y1; y += sy) for (let x = x0; x < x1; x += sx) vals.push(d[(y * W + x) * 4 + ch]);
+      vals.sort((a, b) => a - b);
+      X.push(feats(((bx + 0.5) / GX) * 2 - 1, ((by + 0.5) / GY) * 2 - 1));
+      V.push(vals[Math.floor((vals.length - 1) * 0.9)]);
+    }
+    let keep = V.map(() => true), c = null;
+    for (let it = 0; it < 6; it++) {
+      const A = Array.from({ length: 6 }, () => new Array(6).fill(0)), b = new Array(6).fill(0);
+      for (let i = 0; i < V.length; i++) {
+        if (!keep[i]) continue;
+        const f = X[i];
+        for (let r = 0; r < 6; r++) { b[r] += f[r] * V[i]; for (let s = 0; s < 6; s++) A[r][s] += f[r] * f[s]; }
+      }
+      for (let r = 0; r < 6; r++) A[r][r] += 1e-3;
+      const nc = solveLinear(A, b);
+      if (!nc) break;
+      c = nc;
+      // blocks clearly darker than the fit are content (photo, text), not lighting: leave them out
+      const next = V.map((v, i) => v >= 0.9 * X[i].reduce((s, f, k) => s + f * c[k], 0));
+      if (next.filter(Boolean).length < V.length * 0.35 || next.every((v, i) => v === keep[i])) break;
+      keep = next;
+    }
+    const peak = Math.max(...V), lo = Math.max(40, peak * 0.4);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const f = feats(((gx + 0.5) / gw) * 2 - 1, ((gy + 0.5) / gh) * 2 - 1);
+      sd[(gy * gw + gx) * 4 + ch] = clamp(c ? f.reduce((s, ff, k) => s + ff * c[k], 0) : peak, lo, 255);
+    }
+  }
+  for (let i = 3; i < sd.length; i += 4) sd[i] = 255;
+  const full = makeCanvas(W, H), fx = ctx2d(full), sc = imageDataToCanvas(small);
+  fx.imageSmoothingQuality = 'high'; fx.drawImage(sc, 0, 0, W, H);
+  const data = fx.getImageData(0, 0, W, H).data;
+  freeCanvas(full, sc);
+  return { data };
+}
+
+function renderCardImage(slot, w, h) {
+  const src = getSourceData(slot, neededScale(slot, Math.max(w, h)));
+  const s = src.width / slot.w, q = cardQuad(slot).map(([x, y]) => [x * s, y * s]);
+  const warp = warpImage(src, q, w, h);
+  const enh = enhance(warp, estimateSmoothBg(warp), {
+    mode: card.mode, brightness: card.brightness, contrast: card.contrast, threshold: card.threshold, black: 22, white: 236, sat: 1.15,
+  });
+  return imageDataToCanvas(enh);
+}
+
+function roundRectPath(c, x, y, w, h, r) {
+  c.beginPath(); c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+// strength 10…100: how dark the watermark is (in black & white, how thick its outline is — there is no grey)
+function drawWatermark(c, text, x0, y0, w, h, strength, bw) {
+  const s = clamp(strength / 100, 0.05, 1);
+  c.save();
+  c.translate(x0 + w / 2, y0 + h / 2); c.rotate((-14 * Math.PI) / 180);
+  let size = h * 0.32;
+  c.font = `bold ${size}px ${PRINT_FONT}`;
+  const tw = c.measureText(text).width, maxW = w * 0.96;
+  if (tw > maxW) { size *= maxW / tw; c.font = `bold ${size}px ${PRINT_FONT}`; }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  if (bw) {
+    c.lineWidth = Math.max(1, size * (0.012 + 0.05 * s)); c.strokeStyle = '#000'; c.strokeText(text, 0, 0);
+  } else {
+    // see-through fill + outline: the card underneath stays readable
+    c.fillStyle = `rgba(0,0,0,${(0.3 * s).toFixed(3)})`; c.fillText(text, 0, 0);
+    c.lineWidth = Math.max(1, size * 0.045); c.strokeStyle = `rgba(15,15,15,${(0.15 + 0.8 * s).toFixed(3)})`; c.strokeText(text, 0, 0);
+  }
+  c.restore();
+}
+
+const cardPaper = () => (els.paper.value === 'letter' ? 'letter' : 'a4');
+
+// The whole sheet at `dpi`, laid out in millimetres so the card prints at its real size.
+function renderCardSheet(dpi, { preview = false, heightMm = null } = {}) {
+  const [wmm, fullH] = PAPER_MM[cardPaper()], hmm = heightMm || fullH, mm = dpi / 25.4;
+  const W = Math.round(wmm * mm), H = Math.round(hmm * mm);
+  const sheet = makeCanvas(W, H), c = sheet.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  const cw = CARD_W * mm, ch = CARD_H * mm, x0 = ((wmm - CARD_W) / 2) * mm, r = CARD_R * mm;
+  const sides = (card.sides === 2 ? ['front', 'back'] : ['front']).filter((s) => card[s] || preview);
+  const wm = card.watermark && card.wmText.trim();
+  let y = CARD_TOP * mm, bottom = y;
+  for (const s of sides) {
+    const slot = card[s];
+    if (slot) {
+      const img = renderCardImage(slot, Math.round(cw), Math.round(ch));
+      c.save(); roundRectPath(c, x0, y, cw, ch, r); c.clip();
+      c.drawImage(img, x0, y, cw, ch); freeCanvas(img);
+      if (wm) drawWatermark(c, wm, x0, y, cw, ch, card.wmStrength, card.mode === 'bw');
+      c.restore();
+      roundRectPath(c, x0, y, cw, ch, r);
+      c.lineWidth = Math.max(1, 0.2 * mm); c.strokeStyle = card.mode === 'bw' ? '#555' : '#9ca3af'; c.stroke();
+    } else {
+      roundRectPath(c, x0, y, cw, ch, r);
+      c.setLineDash([2 * mm, 1.5 * mm]); c.lineWidth = Math.max(1, 0.3 * mm); c.strokeStyle = '#94a3b8'; c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#94a3b8'; c.font = `${4 * mm}px ${THAI_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(`ยังไม่มีรูป${SIDE_NAME[s]}`, x0 + cw / 2, y + ch / 2);
+    }
+    bottom = y + ch; y += ch + CARD_GAP * mm;
+  }
+  if (card.certify) {
+    c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    // size each line by its printed width (Angsana New is much smaller than other fonts at the same point size)
+    const fit = (text, widthMm) => { c.font = `100px ${PRINT_FONT}`; const px = (100 * widthMm * mm) / c.measureText(text).width; c.font = `${px}px ${PRINT_FONT}`; return px; };
+    const title = 'สำเนาถูกต้อง', sign = 'ลงชื่อ ..........................................................', name = '( .......................................................... )';
+    const t = fit(title, 36);
+    let yy = bottom + 12 * mm + t * 0.55;
+    c.fillText(title, W / 2, yy);
+    const s = fit(sign, 80);
+    yy += 9 * mm + s * 0.55; c.fillText(sign, W / 2, yy);
+    c.font = `${s}px ${PRINT_FONT}`; yy += s * 0.75; c.fillText(name, W / 2, yy);
+  }
+  return sheet;
+}
+
+function renderCardPreview() {
+  const cv = renderCardSheet(110, { preview: true });
+  els.outCanvas.width = cv.width; els.outCanvas.height = cv.height;
+  els.outCanvas.getContext('2d').drawImage(cv, 0, 0);
+  freeCanvas(cv);
+  for (const s of ['front', 'back']) {
+    const box = document.querySelector(`.slot[data-slot="${s}"] .slot-img`), slot = card[s];
+    box.innerHTML = '';
+    if (!slot) { box.textContent = 'ว่าง'; continue; }
+    const t = makeCanvas(172, 108), x = t.getContext('2d'), small = renderCardImage(slot, 172, 108);
+    roundRectPath(x, 0, 0, 172, 108, 7); x.clip(); x.drawImage(small, 0, 0);
+    const img = new Image(); img.src = t.toDataURL('image/png'); box.appendChild(img);
+    freeCanvas(t, small);
+  }
+}
+
+function applyModeUI() {
+  const isCard = appMode === 'card', hasPages = state.pages.length > 0;
+  document.body.classList.toggle('card-mode', isCard);
+  document.querySelectorAll('#modeTabs button').forEach((b) => b.classList.toggle('active', b.dataset.app === appMode));
+  $('#pageList').hidden = isCard;
+  els.empty.hidden = isCard || hasPages; els.editor.hidden = !isCard && !hasPages;
+  $('#docPanel').hidden = isCard; $('#cardPanel').hidden = !isCard;
+  $('#grpMargin').hidden = $('#grpQuality').hidden = isCard;
+  $('#optFit').hidden = isCard;
+  $('#btnRotL').hidden = $('#btnRotR').hidden = isCard; $('#btnFlip').hidden = !isCard;
+  els.btnAdd.textContent = isCard ? '＋ เลือกรูปบัตร' : '＋ เพิ่มรูป';
+  $('#srcTitleText').textContent = isCard ? `ปรับมุมบัตร: ${SIDE_NAME[card.active]}` : 'ปรับมุมเอกสาร';
+  $('#outTitleText').textContent = isCard ? 'ตัวอย่างกระดาษ (บัตรขนาดจริง)' : 'ผลลัพธ์';
+  const hint = isCard && !card[card.active];
+  $('#srcHint').hidden = !hint;
+  if (hint) $('#srcHintText').textContent = `ยังไม่มีรูป${SIDE_NAME[card.active]}`;
+  if (isCard) els.outInfo.textContent = '';
+  els.btnPdf.disabled = els.btnPrint.disabled = isCard ? !card.front : !hasPages;
+  els.panel.classList.toggle('disabled', !isCard && !hasPages);
+  els.mPdf.disabled = els.mPrint.disabled = els.btnPdf.disabled;
+  els.mAdjust.disabled = !isCard && !hasPages;
+  if (els.mAdjust.disabled) closeSheet();
+}
+
+function updateCardPanel() {
+  cardEls.sides.forEach((b) => b.classList.toggle('active', +b.dataset.sides === card.sides));
+  cardEls.cmodes.forEach((b) => b.classList.toggle('active', b.dataset.cmode === card.mode));
+  cardEls.slots.forEach((el) => {
+    const s = el.dataset.slot;
+    el.classList.toggle('active', s === card.active);
+    el.hidden = s === 'back' && card.sides === 1;
+    el.querySelector('[data-pick]').textContent = card[s] ? 'เปลี่ยนรูป' : 'เลือกรูป';
+  });
+  cardEls.brightness.value = card.brightness; cardEls.vB.textContent = card.brightness;
+  cardEls.contrast.value = card.contrast; cardEls.vC.textContent = card.contrast;
+  cardEls.threshold.value = card.threshold; cardEls.vT.textContent = card.threshold;
+  cardEls.rowT.hidden = card.mode !== 'bw'; cardEls.rowB.hidden = cardEls.rowC.hidden = card.mode === 'bw';
+  cardEls.certify.checked = card.certify; cardEls.watermark.checked = card.watermark;
+  if (cardEls.wmText.value !== card.wmText) cardEls.wmText.value = card.wmText;
+  cardEls.wmText.disabled = cardEls.wmStrength.disabled = !card.watermark;
+  cardEls.wmStrength.value = card.wmStrength; cardEls.vWm.textContent = card.wmStrength;
+  cardEls.rowWm.style.opacity = card.watermark ? 1 : 0.45;
+}
+function setCardProp(k, v) { card[k] = v; saveCardPrefs(); updateCardPanel(); schedulePreview(); }
+function selectSlot(s) {
+  card.active = s;
+  if (isMobile()) setView('src');   // picking a side on a phone means "show me its corners"
+  applyModeUI(); updateCardPanel();
+  requestAnimationFrame(() => layoutEditor());
+}
+function setAppMode(m) {
+  appMode = m === 'card' ? 'card' : 'doc';
+  try { localStorage.setItem('docscan.app', appMode); } catch (e) { /* ignore */ }
+  ed.drag = null; ed.hover = null;
+  if (appMode === 'card' && !card[card.active]) setView('src');   // the empty-slot hint with the camera button lives there
+  applyModeUI(); updateCardPanel(); syncPanel();
+  requestAnimationFrame(() => { if (!els.editor.hidden) { layoutEditor(); schedulePreview(); } });
+}
+
+async function addCardFiles(fileList, target) {
+  const files = [...fileList].filter((f) => f && (f.type.startsWith('image/') || /\.(jpe?g|png|webp|bmp|gif|heic|heif|tiff?)$/i.test(f.name)));
+  if (!files.length) { toast('ไม่พบไฟล์รูปภาพ'); return; }
+  // two photos at once → front and back; one photo → the chosen side (or the first empty one)
+  const targets = files.length >= 2 ? ['front', 'back'] : [target || (!card.front ? 'front' : card.sides === 2 && !card.back ? 'back' : card.active)];
+  if (files.length >= 2) card.sides = 2;
+  showBusy('กำลังโหลดรูปบัตร...');
+  await nextPaint();
+  let missed = false;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const f = files[i], s = targets[i];
+      const bmp = await loadBitmap(f);
+      const slot = { src: bmp, w: bmp.width, h: bmp.height, name: f.name || 'รูปที่วาง', flip: false, quad: null };
+      const q = detectQuad(slot, { inset: 0.997, card: true });
+      if (!q) missed = true;
+      slot.quad = q || fullQuad(slot);
+      if (card[s]) { try { card[s].src.close(); } catch (e) { /* ignore */ } }
+      card[s] = slot;
+    }
+    card.active = targets[0];
+  } catch (e) {
+    console.error(e);
+    toast(/\.hei[cf]$/i.test(files[0].name) ? 'เปิดไฟล์ HEIC (iPhone) ไม่ได้ ตั้งค่ากล้องเป็น "เข้ากันได้มากที่สุด" หรือส่งรูปผ่าน LINE ก่อน' : 'เปิดรูปไม่ได้: ' + e.message, 6000);
+  } finally { hideBusy(); }
+  if (missed) toast('หาขอบบัตรไม่เจอในบางรูป ลากจุดมุมให้ตรงขอบบัตรได้เลย', 4000);
+  if (isMobile()) setView('src');
+  saveCardPrefs(); applyModeUI(); updateCardPanel();
+  requestAnimationFrame(() => { layoutEditor(); schedulePreview(); });
+}
+
+function cardReady() {
+  if (!card.front) { toast('ยังไม่มีรูปหน้าบัตร'); return false; }
+  if (card.sides === 2 && !card.back) toast('ยังไม่มีรูปหลังบัตร จึงใช้เฉพาะหน้าบัตร', 3500);
+  return true;
+}
+
+async function exportCardPdf(forPrint = false) {
+  if (!cardReady()) return;
+  const name = `สำเนาบัตร_${stamp()}.pdf`;
+  const handle = forPrint ? null : await pickSaveHandle(name, 'application/pdf', '.pdf', 'ไฟล์ PDF');
+  if (handle === 'cancel') return;
+  try {
+    showBusy('กำลังสร้าง PDF...'); await nextPaint();
+    const sheet = renderCardSheet(300), im = await encodeForPdf(sheet, card.mode === 'bw');
+    freeCanvas(sheet);
+    im.fullPage = true;
+    const blob = buildPdf([im], { paper: cardPaper(), marginMm: 0, dpi: 300 });
+    if (forPrint) offerShare(new File([blob], name, { type: 'application/pdf' }), PRINT_NOTE);
+    else await writeOut(handle, blob, name);
+  } catch (e) { console.error(e); toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 5000); }
+  finally { hideBusy(); }
+}
+
+async function printCard() {
+  if (!cardReady()) return;
+  if (PRINT_VIA_PDF) return exportCardPdf(true);
+  const paper = cardPaper(), [wmm, hmm] = PAPER_MM[paper], hPrint = hmm - 1;   // 1 mm shorter so no blank 2nd page
+  const job = ++printJob;
+  clearPrintArea();
+  try {
+    showBusy('กำลังเตรียมพิมพ์...'); await nextPaint();
+    const cv = renderCardSheet(300, { heightMm: hPrint });
+    const url = URL.createObjectURL(await canvasBlob(cv, card.mode === 'bw' ? 'image/png' : 'image/jpeg', 0.92));
+    freeCanvas(cv); printUrls.push(url);
+    const div = document.createElement('div'); div.className = 'print-page';
+    const img = new Image(); img.src = url;
+    img.style.cssText = `width:${wmm}mm;height:${hPrint}mm;max-width:none;max-height:none`;   // exact size = real-size card
+    div.appendChild(img); els.printArea.appendChild(div);
+    await img.decode();
+    els.printStyle.textContent = `@media print { @page { size: ${paper === 'letter' ? 'letter' : 'A4'} portrait; margin: 0; }
+      .print-page { width: ${wmm}mm; height: ${hPrint}mm; padding: 0; align-items: flex-start; justify-content: flex-start; } }`;
+    hideBusy(); await nextPaint();
+    window.print();
+  } catch (e) { console.error(e); toast('เตรียมพิมพ์ไม่สำเร็จ: ' + e.message); }
+  finally {
+    hideBusy();
+    releasePrintArea(job);
+  }
+}
+
+// card-mode controls
+document.querySelectorAll('#modeTabs button').forEach((b) => (b.onclick = () => setAppMode(b.dataset.app)));
+cardEls.sides.forEach((b) => (b.onclick = () => {
+  card.sides = +b.dataset.sides;
+  if (card.sides === 1 && card.active === 'back') card.active = 'front';
+  saveCardPrefs(); applyModeUI(); updateCardPanel();
+  requestAnimationFrame(() => { layoutEditor(); schedulePreview(); });
+}));
+cardEls.cmodes.forEach((b) => (b.onclick = () => setCardProp('mode', b.dataset.cmode)));
+cardEls.brightness.oninput = () => setCardProp('brightness', +cardEls.brightness.value);
+cardEls.contrast.oninput = () => setCardProp('contrast', +cardEls.contrast.value);
+cardEls.threshold.oninput = () => setCardProp('threshold', +cardEls.threshold.value);
+cardEls.certify.onchange = () => setCardProp('certify', cardEls.certify.checked);
+cardEls.watermark.onchange = () => {
+  setCardProp('watermark', cardEls.watermark.checked);
+  if (card.watermark) cardEls.wmText.focus();
+};
+cardEls.wmText.oninput = () => setCardProp('wmText', cardEls.wmText.value);
+cardEls.wmStrength.oninput = () => setCardProp('wmStrength', +cardEls.wmStrength.value);
+$('#fontNote').hidden = fontInstalled('Angsana New');
+cardEls.slots.forEach((el) => {
+  const s = el.dataset.slot;
+  el.addEventListener('click', () => { selectSlot(s); if (!card[s]) openPicker(s); });
+  el.querySelector('[data-pick]').addEventListener('click', (e) => { e.stopPropagation(); selectSlot(s); openPicker(s); });
+  el.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); el.classList.add('active'); } });
+  el.addEventListener('dragleave', () => el.classList.toggle('active', card.active === s));
+  el.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    dragDepth = 0; document.body.classList.remove('dropping');
+    addCardFiles([...e.dataTransfer.files].slice(0, 1), s);
+  });
+});
+$('#btnFlip').onclick = () => { const t = editTarget(); if (!t) return; t.flip = !t.flip; schedulePreview(); };
+$('#btnHintPick').onclick = () => openPicker(appMode === 'card' ? card.active : null);
+$('#btnCardClear').onclick = () => {
+  if (!card.front && !card.back) return;
+  if (!confirm('ล้างรูปบัตรออกจากโปรแกรม? (ไฟล์รูปในเครื่องยังอยู่)')) return;
+  for (const s of ['front', 'back']) { if (card[s]) { try { card[s].src.close(); } catch (e) { /* ignore */ } } card[s] = null; }
+  selectSlot('front'); schedulePreview();
+};
+
+/* ----------------------------- wiring ----------------------------- */
+let pickTarget = null;
+function openPicker(target) { pickTarget = target || null; els.fileInput.click(); }
+function openCamera(target) { pickTarget = target || null; els.camInput.click(); }   // phones open the camera straight away
+const routeFiles = (files) => (appMode === 'card' ? addCardFiles(files) : addFiles(files));
+// a new card photo fills the first empty side, so "take photo" twice gives front then back
+const nextCardSlot = () => (!card.front ? 'front' : card.sides === 2 && !card.back ? 'back' : card.active);
+els.btnAdd.onclick = () => openPicker(appMode === 'card' ? card.active : null);
+els.btnAdd2.onclick = () => openPicker(null);
+function onFilesChosen(input) {
+  const files = [...input.files];
+  input.value = '';
+  if (!files.length) return;
+  if (appMode === 'card') addCardFiles(files, files.length === 1 ? pickTarget : null); else addFiles(files);
+}
+els.fileInput.onchange = () => onFilesChosen(els.fileInput);
+els.camInput.onchange = () => onFilesChosen(els.camInput);
+const doPdf = () => (appMode === 'card' ? exportCardPdf() : exportPdf());
+const doPrint = () => (appMode === 'card' ? printCard() : printAll());
+els.btnPdf.onclick = doPdf;
+els.btnPrint.onclick = doPrint;
+
+/* ---------- phone layout: bottom bar, one pane at a time, settings sheet ---------- */
+let mView = 'src';
+function setView(v) {
+  mView = v === 'out' ? 'out' : 'src';
+  document.body.dataset.view = mView;
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === mView));
+}
+function openSheet() { if (els.mAdjust.disabled) return; document.body.classList.add('sheet-open'); setView('out'); }
+function closeSheet() { document.body.classList.remove('sheet-open'); }
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+document.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => {
+  const t = appMode === 'card' ? card.active : null;
+  if (b.dataset.act === 'cam') openCamera(t); else openPicker(t);
+}));
+$('#mCam').onclick = () => { closeSheet(); openCamera(appMode === 'card' ? nextCardSlot() : null); };
+$('#mPick').onclick = () => { closeSheet(); openPicker(appMode === 'card' ? nextCardSlot() : null); };
+els.mAdjust.onclick = () => (document.body.classList.contains('sheet-open') ? closeSheet() : openSheet());
+els.mPdf.onclick = doPdf;
+els.mPrint.onclick = doPrint;
+$('#sheetClose').onclick = closeSheet;
+function movePage(step) {
+  const i = state.cur, j = i + step;
+  if (i < 0 || j < 0 || j >= state.pages.length) return;
+  [state.pages[i], state.pages[j]] = [state.pages[j], state.pages[i]];
+  state.cur = j; renderPageList(); selectPage(j);
+}
+$('#btnMoveL').onclick = () => movePage(-1);
+$('#btnMoveR').onclick = () => movePage(1);
+
+// On a phone the paper options and the card slots move into the sheet / bottom strip; back again on a wide screen.
+const MOBILE_Q = matchMedia('(max-width: 900px), (max-height: 520px) and (pointer: coarse)');
+const homes = new Map();
+function relocate(el, target) {
+  if (!homes.has(el)) { const h = document.createComment(''); el.before(h); homes.set(el, h); }
+  if (target) target.appendChild(el); else homes.get(el).after(el);
+}
+function applyLayout() {
+  const m = MOBILE_Q.matches;
+  document.documentElement.classList.toggle('m', m);
+  for (const g of ['#grpPaper', '#grpMargin', '#grpQuality']) relocate($(g), m ? $('#mOutOpts') : null);
+  relocate($('#cardSlots'), m ? $('#mSlots') : null);
+  if (!m) closeSheet();
+  requestAnimationFrame(() => { if (!els.editor.hidden) layoutEditor(); });
+}
+if (MOBILE_Q.addEventListener) MOBILE_Q.addEventListener('change', applyLayout); else MOBILE_Q.addListener(applyLayout);
+setView('src');
+applyLayout();
+els.modeBtns.forEach((b) => (b.onclick = () => setProp('mode', b.dataset.mode)));
+els.shadow.onchange = () => setProp('shadow', els.shadow.checked);
+els.brightness.oninput = () => setProp('brightness', +els.brightness.value);
+els.contrast.oninput = () => setProp('contrast', +els.contrast.value);
+els.threshold.oninput = () => setProp('threshold', +els.threshold.value);
+els.aspect.onchange = () => setProp('aspect', els.aspect.value);
+$('#btnRotL').onclick = () => { const p = curPage(); if (p) setProp('rotation', (p.rotation + 270) % 360); };
+$('#btnRotR').onclick = () => { const p = curPage(); if (p) setProp('rotation', (p.rotation + 90) % 360); };
+$('#btnDetect').onclick = async () => {
+  const t = editTarget(); if (!t) return;
+  showBusy('กำลังหาขอบ...'); await nextPaint();   // can take a second on a phone
+  const isCard = appMode === 'card';
+  let q = null;
+  try { q = detectQuad(t, isCard ? { inset: 0.997, card: true } : {}); } catch (e) { console.error(e); } finally { hideBusy(); }
+  t.quad = q || fullQuad(t); t.thumbStale = true;
+  if (!q) toast(isCard ? 'หาขอบบัตรไม่เจอ ลองลากจุดมุมเองได้เลย' : 'หาขอบกระดาษไม่เจอ ลองลากจุดมุมเองได้เลย');
+  drawEditor(); schedulePreview();
+};
+$('#btnFull').onclick = () => { const t = editTarget(); if (!t) return; t.quad = fullQuad(t); t.thumbStale = true; drawEditor(); schedulePreview(); };
+$('#btnApplyAll').onclick = () => {
+  const p = curPage(); if (!p) return;
+  for (const o of state.pages) {
+    if (o === p) continue;
+    for (const k of ['mode', 'shadow', 'brightness', 'contrast', 'threshold', 'aspect']) o[k] = p[k];
+    o.thumbStale = true;
+  }
+  queueThumbs(); toast(`ใช้การตั้งค่ากับทั้ง ${state.pages.length} หน้าแล้ว`);
+};
+$('#btnReset').onclick = () => { const p = curPage(); if (!p) return; Object.assign(p, DEFAULTS); p.thumbStale = true; syncPanel(); schedulePreview(); };
+$('#btnSaveImg').onclick = saveCurrentImage;
+$('#btnDelete').onclick = () => { const p = curPage(); if (p) deletePage(p); };
+$('#btnClear').onclick = () => {
+  if (!state.pages.length || !confirm(`ล้างทั้ง ${state.pages.length} หน้าออกจากโปรแกรม? (ไฟล์รูปต้นฉบับในเครื่องยังอยู่)`)) return;
+  state.pages.forEach((p) => { try { p.src.close(); } catch (e) { /* ignore */ } });
+  state.pages = []; state.cur = -1; renderPageList(); syncPanel(); drawEditor();
+};
+
+// remember output settings
+for (const [key, el] of [['paper', els.paper], ['margin', els.margin], ['quality', els.quality]]) {
+  try { const v = localStorage.getItem('docscan.' + key); if (v && [...el.options].some((o) => o.value === v)) el.value = v; } catch (e) { /* ignore */ }
+  el.addEventListener('change', () => { try { localStorage.setItem('docscan.' + key, el.value); } catch (e) { /* ignore */ } });
+}
+try { if (!localStorage.getItem('docscan.quality')) els.quality.value = '200'; } catch (e) { els.quality.value = '200'; }
+
+// drag & drop files anywhere
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+window.addEventListener('dragenter', (e) => { if (dragId == null && hasFiles(e)) { dragDepth++; document.body.classList.add('dropping'); } });
+window.addEventListener('dragleave', (e) => { if (dragId == null && hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
+window.addEventListener('dragover', (e) => { if (dragId == null && hasFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', (e) => {
+  if (dragId != null || !hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dropping');
+  routeFiles(e.dataTransfer.files);
+});
+// paste images (e.g. copied from LINE PC)
+document.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData ? e.clipboardData.items : [])].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); routeFiles(files); }
+});
+// keyboard page navigation
+document.addEventListener('keydown', (e) => {
+  if (appMode === 'card' || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowUp' || e.key === 'PageUp') { if (state.cur > 0) { e.preventDefault(); selectPage(state.cur - 1); } }
+  if (e.key === 'ArrowDown' || e.key === 'PageDown') { if (state.cur < state.pages.length - 1) { e.preventDefault(); selectPage(state.cur + 1); } }
+});
+
+renderPageList(); syncPanel(); updateCardPanel();
+els.paper.addEventListener('change', () => { if (appMode === 'card') schedulePreview(); });
+setAppMode((() => { try { return localStorage.getItem('docscan.app'); } catch (e) { return 'doc'; } })());
+
+/* ----------------------------- install as an app (PWA) ----------------------------- */
+// Android / PC browsers offer an install prompt the page can trigger from its own button.
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#btnInstall').hidden = false; });
+$('#btnInstall').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) { /* ignore */ }
+  installEvt = null; $('#btnInstall').hidden = true;
+};
+window.addEventListener('appinstalled', () => { $('#btnInstall').hidden = true; toast('ติดตั้งแอปแล้ว เปิดได้จากหน้าจอหลัก'); });
+// iPhone has no prompt: show once how to add the app from Safari's share menu
+if (IS_IOS && !STANDALONE && location.protocol === 'https:') {
+  try { if (!localStorage.getItem('docscan.iosTip')) $('#iosTip').hidden = false; } catch (e) { $('#iosTip').hidden = false; }
+}
+$('#iosTipClose').onclick = () => { $('#iosTip').hidden = true; try { localStorage.setItem('docscan.iosTip', '1'); } catch (e) { /* ignore */ } };
+// Offline use: the service worker keeps a copy of the app on the device (web hosting only, not when opened as a file).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('offline copy not available:', e.message));
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;   // first install: this page is already the current version
+    if (state.pages.length || card.front || card.back) toast('มีเวอร์ชันใหม่แล้ว จะใช้ครั้งต่อไปที่เปิดแอป', 5000);
+    else location.reload();
+  });
+}
+window.DocScan = { state, card, addFiles, addCardFiles, renderPage, renderCardSheet, homography, detectQuad, buildPdf, encodeForPdf, perspectiveAspect, targetSize };  // for testing
+</script>
+</body>
+</html>
