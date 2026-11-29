@@ -33,10 +33,12 @@
     border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer;
     white-space: nowrap; transition: background .12s, border-color .12s;
   }
-  button:hover:not(:disabled) { background: #f5f7fa; border-color: #cfd4dc; }
+  /* Hover looks apply only where there is a real mouse. On a touch screen an iPhone spends the first tap on "hovering"
+     whenever hover reveals something (it did: the ✕ on page thumbnails), so picking another page took two taps. */
+  @media (hover: hover) { button:hover:not(:disabled) { background: #f5f7fa; border-color: #cfd4dc; } }
   button:disabled { opacity: .45; cursor: default; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
+  @media (hover: hover) { button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); } }
   button.danger { color: var(--danger); }
   select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: #fff; }
 
@@ -64,7 +66,7 @@
     position: relative; border: 2px solid transparent; border-radius: 8px; padding: 4px; cursor: pointer; background: #f3f4f6;
     display: flex; justify-content: center; align-items: center; min-height: 80px;
   }
-  .thumb:hover { border-color: #c7d2fe; }
+  @media (hover: hover) { .thumb:hover { border-color: #c7d2fe; } }
   .thumb.active { border-color: var(--accent); background: var(--accent-soft); }
   .thumb img { max-width: 100%; max-height: 180px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
   .thumb .num {
@@ -74,7 +76,8 @@
     position: absolute; right: 4px; top: 4px; padding: 0; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; line-height: 1;
     display: none; background: rgba(255,255,255,.95); color: var(--danger);
   }
-  .thumb:hover .del { display: block; }
+  @media (hover: hover) { .thumb:hover .del { display: block; } }
+  @media (hover: none) { .thumb.active .del { display: block; } }   /* touch screens: the open page's ✕ is always there */
   .thumb.dragging { opacity: .4; }
   .thumb.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
   .thumb.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
@@ -132,11 +135,11 @@
   /* ---------- app mode tabs & card slots ---------- */
   .mode-tabs { display: flex; background: #eef0f4; border-radius: 9px; padding: 3px; gap: 2px; }
   .mode-tabs button { border: none; background: transparent; padding: 5px 14px; border-radius: 7px; color: var(--muted); }
-  .mode-tabs button:hover:not(:disabled) { background: rgba(255,255,255,.6); }
+  @media (hover: hover) { .mode-tabs button:hover:not(:disabled) { background: rgba(255,255,255,.6); } }
   .mode-tabs button.active { background: #fff; color: var(--accent-dark); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
   .slots { display: flex; flex-direction: column; gap: 8px; }
   .slot { border: 2px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; display: flex; gap: 10px; align-items: center; background: #fafbfc; }
-  .slot:hover { border-color: #c7d2fe; }
+  @media (hover: hover) { .slot:hover { border-color: #c7d2fe; } }
   .slot.active { border-color: var(--accent); background: var(--accent-soft); }
   .slot-img { width: 86px; height: 54px; border-radius: 6px; background: #e5e7eb; display: grid; place-items: center; overflow: hidden; color: var(--muted); font-size: 11px; flex: none; }
   .slot-img img { width: 100%; height: 100%; display: block; }
@@ -167,6 +170,11 @@
   .dlg-file { color: var(--muted); font-size: 13px; word-break: break-all; margin-bottom: 4px; }
   .dlg-card button { padding: 11px 14px; font-size: 15px; }
   .dlg-card button.link { border: 0; background: none; color: var(--muted); padding: 6px; }
+  .save-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+  .dlg-card .save-opt { display: flex; align-items: center; gap: 12px; text-align: left; white-space: normal; padding: 10px 14px; }
+  .save-opt .ic { font-size: 22px; width: 30px; text-align: center; flex: none; }
+  .save-opt b { display: block; font-size: 15px; }
+  .save-opt small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 
   /* ---------- phones & small tablets: html.m is set from the screen size ---------- */
   html:not(.m) .only-m { display: none !important; }
@@ -177,7 +185,7 @@
   html.m { --mbar-h: calc(66px + env(safe-area-inset-bottom)); --sheet-h: min(54vh, 520px); --sheet-w: min(360px, 48vw); }
   html.m body { height: 100%; height: 100dvh; }
   html.m header.toolbar { flex-wrap: nowrap; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); }
-  html.m .toolbar .hint, html.m .toolbar .spacer, html.m .toolbar .tb-sep, html.m .toolbar .tb-group, html.m #btnAdd, html.m #btnPrint, html.m #btnPdf { display: none; }
+  html.m .toolbar .hint, html.m .toolbar .spacer, html.m .toolbar .tb-sep, html.m .toolbar .tb-group, html.m #btnAdd, html.m #btnPrint, html.m #btnImg, html.m #btnPdf { display: none; }
   html.m .mode-tabs { flex: 1; min-width: 0; }
   html.m .mode-tabs button { flex: 1; padding: 7px 6px; }
   html.m main { flex-direction: column; }
@@ -293,9 +301,11 @@
   </div>
   <div class="tb-sep"></div>
   <button id="btnPrint" disabled>🖨 พิมพ์</button>
+  <button id="btnImg" title="บันทึกเป็นไฟล์รูป JPG" disabled>🖼 บันทึกรูป</button>
   <button id="btnPdf" class="primary" disabled>⬇ บันทึก PDF</button>
 </header>
 <div class="tipbar" id="iosTip" hidden><span>ติดตั้งเป็นแอปบน iPhone: กดปุ่ม <b>แชร์</b> ของ Safari (ถ้าไม่เห็น ให้กด <b>•••</b> ก่อน) แล้วเลือก <b>"เพิ่มไปยังหน้าจอโฮม"</b></span><button id="iosTipClose" title="ปิด">✕</button></div>
+<div class="tipbar" id="iabTip" hidden><span id="iabText"></span><button class="primary" id="iabOpen" hidden></button><button id="iabClose" title="ปิด">✕</button></div>
 
 <main>
   <aside id="pageList">
@@ -482,13 +492,21 @@
   <button id="mPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15.5l-5-5L5 20"/></svg><span>คลังภาพ</span></button>
   <button id="mAdjust" disabled><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg><span>ปรับภาพ</span></button>
   <button id="mCam" class="mb-main"><span class="ring"><svg viewBox="0 0 24 24"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.4"/></svg></span><span>ถ่ายรูป</span></button>
-  <button id="mPdf" disabled><svg viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/><path d="M12 11.5v6M9.2 14.8 12 17.6l2.8-2.8"/></svg><span>PDF</span></button>
+  <button id="mSave" disabled><svg viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3.5"/></svg><span>บันทึก</span></button>
   <button id="mPrint" disabled><svg viewBox="0 0 24 24"><path d="M7 9V3.5h10V9"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/></svg><span>พิมพ์</span></button>
 </nav>
 
+<div class="dlg" id="choiceDlg" hidden>
+  <div class="dlg-card">
+    <div class="dlg-title" id="choiceTitle">บันทึกเป็น</div>
+    <div class="save-opts" id="choiceOpts"></div>
+    <button class="link" id="choiceClose">ยกเลิก</button>
+  </div>
+</div>
+
 <div class="dlg" id="shareDlg" hidden>
   <div class="dlg-card">
-    <div class="dlg-title">ไฟล์พร้อมแล้ว</div>
+    <div class="dlg-title" id="shareTitle">ไฟล์พร้อมแล้ว</div>
     <div class="dlg-file" id="shareName"></div>
     <button class="primary" id="shareGo">แชร์ / บันทึก…</button>
     <button id="shareDl">ดาวน์โหลดเก็บไว้ในเครื่อง</button>
@@ -526,7 +544,7 @@ const state = { pages: [], cur: -1, nextId: 1 };
 
 const els = {
   fileInput: $('#fileInput'), camInput: $('#camInput'), btnAdd: $('#btnAdd'), btnAdd2: $('#btnAdd2'), btnPdf: $('#btnPdf'), btnPrint: $('#btnPrint'),
-  mPdf: $('#mPdf'), mPrint: $('#mPrint'), mAdjust: $('#mAdjust'),
+  btnImg: $('#btnImg'), mSave: $('#mSave'), mPrint: $('#mPrint'), mAdjust: $('#mAdjust'),
   paper: $('#paperSel'), margin: $('#marginSel'), quality: $('#qualitySel'),
   thumbs: $('#thumbs'), pageCount: $('#pageCount'), empty: $('#empty'), editor: $('#editor'),
   srcWrap: $('#srcWrap'), srcCanvas: $('#srcCanvas'), outWrap: $('#outWrap'), outCanvas: $('#outCanvas'), outInfo: $('#outInfo'),
@@ -1843,32 +1861,54 @@ async function writeOut(handle, blob, name) {
   // phones have no save dialog: offer the share sheet (LINE, mail, Files, print...) next to a plain download
   if (!handle) {
     const file = new File([blob], name, { type: blob.type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { offerShare(file); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { offerShare([file]); return; }
   }
   downloadBlob(blob, name);
 }
-function downloadBlob(blob, name) {
+function downloadBlob(blob, name, quiet = false) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  toast(`บันทึกไปที่โฟลเดอร์ Downloads: ${name}`, 4000);
+  if (!quiet) toast(`บันทึกไปที่โฟลเดอร์ Downloads: ${name}`, 4000);
+}
+async function downloadAll(files) {
+  for (let i = 0; i < files.length; i++) { downloadBlob(files[i], files[i].name, true); if (i < files.length - 1) await sleep(400); }
+  toast(files.length > 1 ? `บันทึก ${files.length} ไฟล์ไปที่โฟลเดอร์ Downloads` : `บันทึกไปที่โฟลเดอร์ Downloads: ${files[0].name}`, 4000);
 }
 const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-let shareFile = null;
-// The share sheet must be opened by a fresh tap (building a PDF takes longer than the browser waits), hence this dialog.
-function offerShare(file, note) {
-  shareFile = file;
-  $('#shareName').textContent = `${file.name} · ${fmtSize(file.size)}`;
-  $('#shareNote').textContent = note || 'กด "แชร์ / บันทึก" เพื่อส่งทาง LINE หรืออีเมล บันทึกลงไฟล์ หรือสั่งพิมพ์';
+let shareFiles = [];
+// The share sheet must be opened by a fresh tap (building a file takes longer than the browser waits), hence this dialog.
+// Pictures reach the gallery differently: an iPhone saves them to Photos from the share sheet ("Save Image");
+// Android puts a download in the Download album that the gallery shows.
+function offerShare(files, { note = '', images = false } = {}) {
+  shareFiles = files;
+  const n = files.length, total = files.reduce((s, f) => s + f.size, 0);
+  const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+  const go = $('#shareGo'), dl = $('#shareDl'), goFirst = canShare && !(images && !IS_IOS);
+  $('#shareTitle').textContent = images ? (n > 1 ? `รูปพร้อมแล้ว ${n} รูป` : 'รูปพร้อมแล้ว') : 'ไฟล์พร้อมแล้ว';
+  $('#shareName').textContent = `${files[0].name}${n > 1 ? ` และอีก ${n - 1} รูป` : ''} · ${fmtSize(total)}`;
+  go.hidden = !canShare;
+  go.textContent = !images ? 'แชร์ / บันทึก…' : IS_IOS ? 'บันทึกลงแอปรูปภาพ / แชร์…' : 'แชร์ (LINE, อีเมล…)';
+  dl.textContent = !images ? 'ดาวน์โหลดเก็บไว้ในเครื่อง' : IS_IOS ? 'ดาวน์โหลดลงแอปไฟล์' : 'บันทึกลงเครื่อง (แกลเลอรี)';
+  if (goFirst) dl.before(go); else go.before(dl);   // the way into the gallery comes first
+  go.classList.toggle('primary', goFirst);
+  dl.classList.toggle('primary', !goFirst);
+  // iPhone's share menu can leave apps such as LINE out for files that come from a web page (WebKit bug 261498,
+  // seen with documents); pictures are the more likely way into LINE there
+  $('#shareNote').textContent = note || (!images
+    ? (IS_IOS ? 'เลือก LINE อีเมล หรือ "บันทึกไปยังไฟล์" ในเมนูที่ขึ้นมา · ถ้าไม่เห็น LINE ให้เลื่อนแถวไอคอนแอปไปขวาสุดแล้วกด "เพิ่มเติม" ถ้ายังไม่มีอีก ให้บันทึกเป็นรูปภาพแทน'
+      : 'กด "แชร์ / บันทึก" เพื่อส่งทาง LINE หรืออีเมล บันทึกลงไฟล์ หรือสั่งพิมพ์')
+    : IS_IOS ? 'กดปุ่มด้านบน แล้วเลือก "บันทึกภาพ" เพื่อเก็บลงแอปรูปภาพ หรือเลือก LINE เพื่อส่งเลย'
+      : 'รูปจะอยู่ในอัลบั้ม Download ของแกลเลอรี (หรือ Google Photos) · จะส่งเข้า LINE ให้กด "แชร์"');
   $('#shareDlg').hidden = false;
 }
-function closeShare() { $('#shareDlg').hidden = true; shareFile = null; }
+function closeShare() { $('#shareDlg').hidden = true; shareFiles = []; }
 $('#shareGo').onclick = async () => {
-  if (!shareFile) return;
-  try { await navigator.share({ files: [shareFile] }); closeShare(); }
-  catch (e) { if (e.name !== 'AbortError') { console.warn(e); toast('เปิดเมนูแชร์ไม่ได้ ลองกด "ดาวน์โหลด" แทน', 4000); } }
+  if (!shareFiles.length) return;
+  try { await navigator.share({ files: shareFiles }); closeShare(); }
+  catch (e) { if (e.name !== 'AbortError') { console.warn(e); toast('เปิดเมนูแชร์ไม่ได้ ลองกดปุ่มดาวน์โหลดแทน', 4000); } }
 };
-$('#shareDl').onclick = () => { if (shareFile) downloadBlob(shareFile, shareFile.name); closeShare(); };
+$('#shareDl').onclick = () => { const f = shareFiles; closeShare(); if (f.length) downloadAll(f); };
 $('#shareClose').onclick = closeShare;
 $('#shareDlg').onclick = (e) => { if (e.target.id === 'shareDlg') closeShare(); };   // tap outside the box
 const canvasBlob = (cv, type, q) => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), type, q));
@@ -1951,27 +1991,105 @@ async function exportPdf(forPrint = false) {
     }
     showBusy('กำลังบันทึกไฟล์...'); await nextPaint();
     const blob = buildPdf(imgs, { paper: els.paper.value, marginMm: +els.margin.value, dpi });
-    if (forPrint) offerShare(new File([blob], name, { type: 'application/pdf' }), PRINT_NOTE);
+    if (forPrint) offerShare([new File([blob], name, { type: 'application/pdf' })], { note: PRINT_NOTE });
     else await writeOut(handle, blob, name);
   } catch (e) {
     console.error(e); toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 5000);
   } finally { hideBusy(); }
 }
 
-async function saveCurrentImage() {
-  const p = curPage(); if (!p) return;
-  const png = p.mode === 'bw', ext = png ? '.png' : '.jpg', mime = png ? 'image/png' : 'image/jpeg';
-  const name = `เอกสาร_${stamp()}_หน้า${state.cur + 1}${ext}`;
-  const handle = await pickSaveHandle(name, mime, ext, 'รูปภาพ');
-  if (handle === 'cancel') return;
-  try {
-    showBusy('กำลังสร้างรูป...'); await nextPaint();
-    const cv = renderPage(p, exportLongPx()), blob = await canvasBlob(cv, mime, 0.92);
-    freeCanvas(cv);
-    await writeOut(handle, blob, name);
-  } catch (e) { console.error(e); toast('บันทึกรูปไม่สำเร็จ: ' + e.message); }
-  finally { hideBusy(); }
+/* ----------------------------- saving as pictures ----------------------------- */
+// What to turn into picture files: document pages ('all' / 'current'), or the card copy ('sheet' = the A4 copy,
+// 'cards' = each side of the card on its own). JPG, except black & white, which stays sharper and smaller as PNG.
+function imageJobs(scope) {
+  const t = stamp(), jobs = [];
+  const add = (name, bw, render) => jobs.push({ name: name + (bw ? '.png' : '.jpg'), mime: bw ? 'image/png' : 'image/jpeg', ext: bw ? '.png' : '.jpg', render });
+  if (appMode === 'card') {
+    if (!card.front) { toast('ยังไม่มีรูปหน้าบัตร'); return jobs; }
+    const bw = card.mode === 'bw';
+    if (scope === 'sheet') add(`สำเนาบัตร_${t}`, bw, () => renderCardSheet(300));
+    else for (const s of card.sides === 2 && card.back ? ['front', 'back'] : ['front']) add(`${SIDE_NAME[s]}_${t}`, bw, () => renderCardAlone(s, 400));
+  } else {
+    const pages = scope === 'current' ? [curPage()].filter(Boolean) : state.pages, longPx = exportLongPx();
+    for (const p of pages) add(`เอกสาร_${t}_หน้า${state.pages.indexOf(p) + 1}`, p.mode === 'bw', () => renderPage(p, longPx));
+  }
+  return jobs;
 }
+async function pickDirHandle() {
+  if (!window.showDirectoryPicker) return null;
+  try { return await window.showDirectoryPicker({ id: 'docscan-images', mode: 'readwrite', startIn: 'pictures' }); }
+  catch (e) { return e.name === 'AbortError' ? 'cancel' : null; }
+}
+async function writeToDir(dir, files) {
+  try {
+    for (const f of files) {
+      const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable();
+      await w.write(f); await w.close();
+    }
+    toast(`บันทึก ${files.length} รูปไว้ในโฟลเดอร์ "${dir.name}" แล้ว`, 4000);
+    return true;
+  } catch (e) { console.warn('could not write into the folder, downloading instead', e); return false; }
+}
+async function saveImages(scope) {
+  const jobs = imageJobs(scope);
+  if (!jobs.length) return;
+  // on a PC, ask where to save first: the browser only allows its dialogs right after a click
+  const target = jobs.length === 1 ? await pickSaveHandle(jobs[0].name, jobs[0].mime, jobs[0].ext, 'รูปภาพ') : await pickDirHandle();
+  if (target === 'cancel') return;
+  const files = [];
+  try {
+    for (let i = 0; i < jobs.length; i++) {
+      showBusy(jobs.length > 1 ? `กำลังสร้างรูป ${i + 1}/${jobs.length}` : 'กำลังสร้างรูป...');
+      await nextPaint();
+      const cv = jobs[i].render(), blob = await canvasBlob(cv, jobs[i].mime, 0.92);
+      freeCanvas(cv);
+      files.push(new File([blob], jobs[i].name, { type: jobs[i].mime }));
+    }
+  } catch (e) { console.error(e); toast('สร้างรูปไม่สำเร็จ: ' + e.message, 5000); return; }
+  finally { hideBusy(); }
+  if (target && target.kind === 'file') return writeOut(target, files[0], files[0].name);
+  if (target && target.kind === 'directory' && (await writeToDir(target, files))) return;
+  if (navigator.canShare && navigator.canShare({ files })) offerShare(files, { images: true });   // phones
+  else downloadAll(files);
+}
+
+// "Save" menu: PDF and/or pictures, whichever fit what is open (skipped when there is only one choice)
+function openSaveMenu(withPdf) {
+  const opts = [];
+  if (appMode === 'card') {
+    if (!card.front) return toast('ยังไม่มีรูปหน้าบัตร');
+    const both = card.sides === 2 && card.back;
+    if (withPdf) opts.push(['📄', 'PDF', 'แผ่น A4 พร้อมพิมพ์ บัตรขนาดจริง', () => exportCardPdf()]);
+    opts.push(['🖼️', 'รูปภาพ: ทั้งแผ่น A4', card.certify ? 'เหมือนสำเนาที่ถ่ายเอกสาร มีคำว่า "สำเนาถูกต้อง"' : 'เหมือนสำเนาที่ถ่ายเอกสาร', () => saveImages('sheet')]);
+    opts.push(['🪪', 'รูปภาพ: เฉพาะตัวบัตร', both ? 'หน้าบัตรและหลังบัตร แยกเป็น 2 รูป' : 'หน้าบัตร 1 รูป', () => saveImages('cards')]);
+  } else {
+    const n = state.pages.length;
+    if (!n) return toast('ยังไม่มีหน้าเอกสาร');
+    if (withPdf) opts.push(['📄', 'PDF', n > 1 ? `รวม ${n} หน้าเป็นไฟล์เดียว` : 'ไฟล์ PDF 1 หน้า', () => exportPdf()]);
+    opts.push(['🖼️', n > 1 ? `รูปภาพ: ทุกหน้า (${n} รูป)` : 'รูปภาพ', 'หน้าละ 1 รูป เหมาะส่งทาง LINE', () => saveImages('all')]);
+    if (n > 1) opts.push(['🖼️', `รูปภาพ: เฉพาะหน้า ${state.cur + 1}`, 'หน้าที่เปิดอยู่ตอนนี้', () => saveImages('current')]);
+  }
+  if (opts.length === 1) return opts[0][3]();
+  openChoices('บันทึกเป็น', opts);
+}
+// A small menu of choices: [icon, label, explanation, action]
+function openChoices(title, opts) {
+  $('#choiceTitle').textContent = title;
+  const box = $('#choiceOpts');
+  box.innerHTML = '';
+  for (const [ic, label, sub, run] of opts) {
+    const b = document.createElement('button');
+    b.className = 'save-opt';
+    b.innerHTML = '<span class="ic"></span><span><b></b><small></small></span>';
+    b.querySelector('.ic').textContent = ic; b.querySelector('b').textContent = label; b.querySelector('small').textContent = sub;
+    b.onclick = () => { closeChoices(); run(); };   // runs inside this tap, so the PC's save dialog may open
+    box.appendChild(b);
+  }
+  $('#choiceDlg').hidden = false;
+}
+function closeChoices() { $('#choiceDlg').hidden = true; }
+$('#choiceClose').onclick = closeChoices;
+$('#choiceDlg').onclick = (e) => { if (e.target.id === 'choiceDlg') closeChoices(); };
 
 /* ----------------------------- printing ----------------------------- */
 // The pages to print live in #printArea. A phone's print dialog may lay the page out again after window.print()
@@ -2142,6 +2260,26 @@ function drawWatermark(c, text, x0, y0, w, h, strength, bw) {
 
 const cardPaper = () => (els.paper.value === 'letter' ? 'letter' : 'a4');
 
+// one side of the card at (x, y), cw × ch pixels: rounded corners, the watermark if switched on, a thin outline
+function drawCard(c, slot, x, y, cw, ch, mm) {
+  const img = renderCardImage(slot, Math.round(cw), Math.round(ch)), wm = card.watermark && card.wmText.trim();
+  c.save(); roundRectPath(c, x, y, cw, ch, CARD_R * mm); c.clip();
+  c.drawImage(img, x, y, cw, ch); freeCanvas(img);
+  if (wm) drawWatermark(c, wm, x, y, cw, ch, card.wmStrength, card.mode === 'bw');
+  c.restore();
+  roundRectPath(c, x, y, cw, ch, CARD_R * mm);
+  c.lineWidth = Math.max(1, 0.2 * mm); c.strokeStyle = card.mode === 'bw' ? '#555' : '#9ca3af'; c.stroke();
+}
+
+// One side on its own, at its real proportions with a small white margin (for sending as a picture).
+function renderCardAlone(side, dpi) {
+  const mm = dpi / 25.4, cw = Math.round(CARD_W * mm), ch = Math.round(CARD_H * mm), pad = Math.round(1.5 * mm);
+  const cv = makeCanvas(cw + 2 * pad, ch + 2 * pad), c = cv.getContext('2d');
+  c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  drawCard(c, card[side], pad, pad, cw, ch, mm);
+  return cv;
+}
+
 // The whole sheet at `dpi`, laid out in millimetres so the card prints at its real size.
 function renderCardSheet(dpi, { preview = false, heightMm = null } = {}) {
   const [wmm, fullH] = PAPER_MM[cardPaper()], hmm = heightMm || fullH, mm = dpi / 25.4;
@@ -2150,18 +2288,11 @@ function renderCardSheet(dpi, { preview = false, heightMm = null } = {}) {
   c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
   const cw = CARD_W * mm, ch = CARD_H * mm, x0 = ((wmm - CARD_W) / 2) * mm, r = CARD_R * mm;
   const sides = (card.sides === 2 ? ['front', 'back'] : ['front']).filter((s) => card[s] || preview);
-  const wm = card.watermark && card.wmText.trim();
   let y = CARD_TOP * mm, bottom = y;
   for (const s of sides) {
     const slot = card[s];
     if (slot) {
-      const img = renderCardImage(slot, Math.round(cw), Math.round(ch));
-      c.save(); roundRectPath(c, x0, y, cw, ch, r); c.clip();
-      c.drawImage(img, x0, y, cw, ch); freeCanvas(img);
-      if (wm) drawWatermark(c, wm, x0, y, cw, ch, card.wmStrength, card.mode === 'bw');
-      c.restore();
-      roundRectPath(c, x0, y, cw, ch, r);
-      c.lineWidth = Math.max(1, 0.2 * mm); c.strokeStyle = card.mode === 'bw' ? '#555' : '#9ca3af'; c.stroke();
+      drawCard(c, slot, x0, y, cw, ch, mm);
     } else {
       roundRectPath(c, x0, y, cw, ch, r);
       c.setLineDash([2 * mm, 1.5 * mm]); c.lineWidth = Math.max(1, 0.3 * mm); c.strokeStyle = '#94a3b8'; c.stroke(); c.setLineDash([]);
@@ -2220,7 +2351,7 @@ function applyModeUI() {
   if (isCard) els.outInfo.textContent = '';
   els.btnPdf.disabled = els.btnPrint.disabled = isCard ? !card.front : !hasPages;
   els.panel.classList.toggle('disabled', !isCard && !hasPages);
-  els.mPdf.disabled = els.mPrint.disabled = els.btnPdf.disabled;
+  els.btnImg.disabled = els.mSave.disabled = els.mPrint.disabled = els.btnPdf.disabled;
   els.mAdjust.disabled = !isCard && !hasPages;
   if (els.mAdjust.disabled) closeSheet();
 }
@@ -2308,7 +2439,7 @@ async function exportCardPdf(forPrint = false) {
     freeCanvas(sheet);
     im.fullPage = true;
     const blob = buildPdf([im], { paper: cardPaper(), marginMm: 0, dpi: 300 });
-    if (forPrint) offerShare(new File([blob], name, { type: 'application/pdf' }), PRINT_NOTE);
+    if (forPrint) offerShare([new File([blob], name, { type: 'application/pdf' })], { note: PRINT_NOTE });
     else await writeOut(handle, blob, name);
   } catch (e) { console.error(e); toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, 5000); }
   finally { hideBusy(); }
@@ -2422,7 +2553,7 @@ document.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => {
 $('#mCam').onclick = () => { closeSheet(); openCamera(appMode === 'card' ? nextCardSlot() : null); };
 $('#mPick').onclick = () => { closeSheet(); openPicker(appMode === 'card' ? nextCardSlot() : null); };
 els.mAdjust.onclick = () => (document.body.classList.contains('sheet-open') ? closeSheet() : openSheet());
-els.mPdf.onclick = doPdf;
+els.mSave.onclick = () => { closeSheet(); openSaveMenu(true); };   // PDF or pictures
 els.mPrint.onclick = doPrint;
 $('#sheetClose').onclick = closeSheet;
 function movePage(step) {
@@ -2460,17 +2591,45 @@ els.threshold.oninput = () => setProp('threshold', +els.threshold.value);
 els.aspect.onchange = () => setProp('aspect', els.aspect.value);
 $('#btnRotL').onclick = () => { const p = curPage(); if (p) setProp('rotation', (p.rotation + 270) % 360); };
 $('#btnRotR').onclick = () => { const p = curPage(); if (p) setProp('rotation', (p.rotation + 90) % 360); };
-$('#btnDetect').onclick = async () => {
-  const t = editTarget(); if (!t) return;
-  showBusy('กำลังหาขอบ...'); await nextPaint();   // can take a second on a phone
+// Corners for the page (or card) being edited, or for every page at once: for a document that doesn't matter much,
+// "whole picture" on all pages saves fixing the corners page by page; "find edges" on all pages undoes that.
+async function detectEdges(list) {
   const isCard = appMode === 'card';
-  let q = null;
-  try { q = detectQuad(t, isCard ? { inset: 0.997, card: true } : {}); } catch (e) { console.error(e); } finally { hideBusy(); }
-  t.quad = q || fullQuad(t); t.thumbStale = true;
-  if (!q) toast(isCard ? 'หาขอบบัตรไม่เจอ ลองลากจุดมุมเองได้เลย' : 'หาขอบกระดาษไม่เจอ ลองลากจุดมุมเองได้เลย');
+  let missed = 0;
+  showBusy('กำลังหาขอบ...');
+  try {
+    for (let i = 0; i < list.length; i++) {
+      if (list.length > 1) els.busyText.textContent = `กำลังหาขอบ ${i + 1}/${list.length}`;
+      await nextPaint();   // can take a second per picture on a phone
+      const t = list[i];
+      let q = null;
+      try { q = detectQuad(t, isCard ? { inset: 0.997, card: true } : {}); } catch (e) { console.error(e); }
+      if (!q) missed++;
+      t.quad = q || fullQuad(t); t.thumbStale = true;
+    }
+  } finally { hideBusy(); }
+  if (list.length > 1) toast(missed ? `หาขอบไม่เจอ ${missed} หน้า (ใช้ทั้งภาพแทน) ที่เหลือหาขอบใหม่แล้ว` : `หาขอบใหม่ครบทั้ง ${list.length} หน้าแล้ว`, 4000);
+  else if (missed) toast(isCard ? 'หาขอบบัตรไม่เจอ ลองลากจุดมุมเองได้เลย' : 'หาขอบกระดาษไม่เจอ ลองลากจุดมุมเองได้เลย');
   drawEditor(); schedulePreview();
-};
-$('#btnFull').onclick = () => { const t = editTarget(); if (!t) return; t.quad = fullQuad(t); t.thumbStale = true; drawEditor(); schedulePreview(); };
+  if (list.length > 1) queueThumbs();
+}
+function useWholePicture(list) {
+  for (const t of list) { t.quad = fullQuad(t); t.thumbStale = true; }
+  drawEditor(); schedulePreview();
+  if (list.length > 1) { queueThumbs(); toast(`ใช้ทั้งภาพกับทั้ง ${list.length} หน้าแล้ว`); }
+}
+// a document with several pages asks: this page, or all of them?
+function forPages(title, allNote, run) {
+  const t = editTarget(); if (!t) return;
+  const n = state.pages.length;
+  if (appMode === 'card' || n < 2) return run([t]);
+  openChoices(title, [
+    ['📄', `เฉพาะหน้า ${state.cur + 1}`, 'หน้าที่เปิดอยู่ตอนนี้', () => run([t])],
+    ['🗂️', `ทุกหน้า (${n} หน้า)`, allNote, () => run(state.pages.slice())],
+  ]);
+}
+$('#btnDetect').onclick = () => forPages('หาขอบกระดาษใหม่', 'มุมที่เคยลากปรับไว้จะถูกแทนที่', detectEdges);
+$('#btnFull').onclick = () => forPages('ใช้ทั้งภาพ ไม่ตัดขอบ', 'ไม่ต้องปรับขอบทีละหน้า', useWholePicture);
 $('#btnApplyAll').onclick = () => {
   const p = curPage(); if (!p) return;
   for (const o of state.pages) {
@@ -2481,7 +2640,8 @@ $('#btnApplyAll').onclick = () => {
   queueThumbs(); toast(`ใช้การตั้งค่ากับทั้ง ${state.pages.length} หน้าแล้ว`);
 };
 $('#btnReset').onclick = () => { const p = curPage(); if (!p) return; Object.assign(p, DEFAULTS); p.thumbStale = true; syncPanel(); schedulePreview(); };
-$('#btnSaveImg').onclick = saveCurrentImage;
+$('#btnSaveImg').onclick = () => saveImages('current');
+els.btnImg.onclick = () => openSaveMenu(false);
 $('#btnDelete').onclick = () => { const p = curPage(); if (p) deletePage(p); };
 $('#btnClear').onclick = () => {
   if (!state.pages.length || !confirm(`ล้างทั้ง ${state.pages.length} หน้าออกจากโปรแกรม? (ไฟล์รูปต้นฉบับในเครื่องยังอยู่)`)) return;
@@ -2514,6 +2674,10 @@ document.addEventListener('paste', (e) => {
 });
 // keyboard page navigation
 document.addEventListener('keydown', (e) => {
+  if (!$('#choiceDlg').hidden || !$('#shareDlg').hidden) {   // a dialog is open: Esc closes it, nothing changes behind it
+    if (e.key === 'Escape') { closeChoices(); closeShare(); }
+    return;
+  }
   if (appMode === 'card' || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
   if (e.key === 'ArrowUp' || e.key === 'PageUp') { if (state.cur > 0) { e.preventDefault(); selectPage(state.cur - 1); } }
   if (e.key === 'ArrowDown' || e.key === 'PageDown') { if (state.cur < state.pages.length - 1) { e.preventDefault(); selectPage(state.cur + 1); } }
@@ -2539,6 +2703,27 @@ if (IS_IOS && !STANDALONE && location.protocol === 'https:') {
   try { if (!localStorage.getItem('docscan.iosTip')) $('#iosTip').hidden = false; } catch (e) { $('#iosTip').hidden = false; }
 }
 $('#iosTipClose').onclick = () => { $('#iosTip').hidden = true; try { localStorage.setItem('docscan.iosTip', '1'); } catch (e) { /* ignore */ } };
+// Opened from a chat in LINE (or Facebook / Instagram): their built-in browser can't install the app and often can't
+// share or save files. LINE opens a link in the phone's own browser when it carries openExternalBrowser=1.
+const IN_APP = /\bLine\//.test(navigator.userAgent) ? 'line' : /FBAN|FBAV|FB_IAB|Instagram/.test(navigator.userAgent) ? 'other' : '';
+if (IN_APP) {
+  const browser = IS_IOS ? 'Safari' : 'Chrome';
+  $('#iosTip').hidden = true;   // its steps are for Safari
+  if (IN_APP === 'line') {
+    $('#iabText').textContent = `ตอนนี้เปิดอยู่ในแอป LINE ซึ่งแชร์ บันทึกไฟล์ และติดตั้งแอปได้ไม่ครบ กดปุ่มนี้เพื่อเปิดใน ${browser}`;
+    $('#iabOpen').textContent = `เปิดใน ${browser}`;
+    $('#iabOpen').hidden = false;
+    $('#iabOpen').onclick = () => { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); location.href = u.href; };
+  } else {
+    $('#iabText').textContent = `ตอนนี้เปิดอยู่ในแอปอื่น ซึ่งแชร์ บันทึกไฟล์ และติดตั้งแอปได้ไม่ครบ กดเมนู ••• แล้วเลือกเปิดใน ${browser}`;
+  }
+  $('#iabTip').hidden = false;
+}
+$('#iabClose').onclick = () => { $('#iabTip').hidden = true; };
+if (/[?&]openExternalBrowser=/.test(location.search)) {   // arrived from LINE: tidy the address (it's what gets saved to the home screen)
+  const u = new URL(location.href); u.searchParams.delete('openExternalBrowser');
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
 // Offline use: the service worker keeps a copy of the app on the device (web hosting only, not when opened as a file).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
   const hadController = !!navigator.serviceWorker.controller;
