@@ -1,5 +1,5 @@
 // DocScan offline copy (service worker). Template: pwa\build.ps1 fills in the version and the file list.
-const VERSION = '996b80fb8ccb';
+const VERSION = '00d0a29e7b63';
 const CACHE = 'docscan-' + VERSION;
 const FILES = ['index.html', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png'];
 

@@ -510,6 +510,7 @@
     <div class="dlg-file" id="shareName"></div>
     <button class="primary" id="shareGo">แชร์ / บันทึก…</button>
     <button id="shareDl">ดาวน์โหลดเก็บไว้ในเครื่อง</button>
+    <button id="shareImg" hidden>🖼️ ส่งเป็นรูปภาพแทน</button>
     <div class="note" id="shareNote"></div>
     <button class="link" id="shareClose">ปิด</button>
   </div>
@@ -1884,25 +1885,31 @@ function offerShare(files, { note = '', images = false } = {}) {
   shareFiles = files;
   const n = files.length, total = files.reduce((s, f) => s + f.size, 0);
   const canShare = !!(navigator.canShare && navigator.canShare({ files }));
-  const go = $('#shareGo'), dl = $('#shareDl'), goFirst = canShare && !(images && !IS_IOS);
+  const pdf = !images && !note;   // a PDF to keep (not one on its way to the printer)
+  // First button: on an iPhone the share menu, which holds "Save Image", "Save to Files" and Print;
+  // on Android the download, which lands in the gallery or the Download folder
+  const go = $('#shareGo'), dl = $('#shareDl'), goFirst = canShare && (IS_IOS || !!note);
   $('#shareTitle').textContent = images ? (n > 1 ? `รูปพร้อมแล้ว ${n} รูป` : 'รูปพร้อมแล้ว') : 'ไฟล์พร้อมแล้ว';
   $('#shareName').textContent = `${files[0].name}${n > 1 ? ` และอีก ${n - 1} รูป` : ''} · ${fmtSize(total)}`;
   go.hidden = !canShare;
-  go.textContent = !images ? 'แชร์ / บันทึก…' : IS_IOS ? 'บันทึกลงแอปรูปภาพ / แชร์…' : 'แชร์ (LINE, อีเมล…)';
+  go.textContent = images ? (IS_IOS ? 'บันทึกลงแอปรูปภาพ / แชร์…' : 'แชร์ (LINE, อีเมล…)') : pdf && IS_IOS ? 'บันทึกไปยังไฟล์ / แชร์…' : 'แชร์ / บันทึก…';
   dl.textContent = !images ? 'ดาวน์โหลดเก็บไว้ในเครื่อง' : IS_IOS ? 'ดาวน์โหลดลงแอปไฟล์' : 'บันทึกลงเครื่อง (แกลเลอรี)';
-  if (goFirst) dl.before(go); else go.before(dl);   // the way into the gallery comes first
+  if (goFirst) dl.before(go); else go.before(dl);
   go.classList.toggle('primary', goFirst);
   dl.classList.toggle('primary', !goFirst);
-  // iPhone's share menu can leave apps such as LINE out for files that come from a web page (WebKit bug 261498,
-  // seen with documents); pictures are the more likely way into LINE there
-  $('#shareNote').textContent = note || (!images
-    ? (IS_IOS ? 'เลือก LINE อีเมล หรือ "บันทึกไปยังไฟล์" ในเมนูที่ขึ้นมา · ถ้าไม่เห็น LINE ให้เลื่อนแถวไอคอนแอปไปขวาสุดแล้วกด "เพิ่มเติม" ถ้ายังไม่มีอีก ให้บันทึกเป็นรูปภาพแทน'
-      : 'กด "แชร์ / บันทึก" เพื่อส่งทาง LINE หรืออีเมล บันทึกลงไฟล์ หรือสั่งพิมพ์')
+  $('#shareImg').hidden = !pdf;
+  // Tried on the user's real phones (2026-11-30): a PDF shared from the app did not get into LINE or other apps,
+  // while pictures did (on iPhone this fits WebKit bug 261498). So a PDF is for keeping; LINE gets pictures,
+  // or the kept PDF attached from inside LINE (+ > File).
+  $('#shareNote').textContent = note || (pdf
+    ? `${IS_IOS ? 'จะเก็บ PDF ไว้ ให้กดปุ่มบนสุดแล้วเลือก "บันทึกไปยังไฟล์"' : 'PDF ที่ดาวน์โหลดจะอยู่ในโฟลเดอร์ Download'} · PDF ส่งเข้า LINE จากเมนูแชร์ไม่ได้ ถ้าจะส่งเข้า LINE ให้กด "ส่งเป็นรูปภาพแทน" หรือเปิดแชทใน LINE แล้วกด + → ไฟล์ เพื่อแนบ PDF ที่${IS_IOS ? 'บันทึก' : 'ดาวน์โหลด'}ไว้`
     : IS_IOS ? 'กดปุ่มด้านบน แล้วเลือก "บันทึกภาพ" เพื่อเก็บลงแอปรูปภาพ หรือเลือก LINE เพื่อส่งเลย'
       : 'รูปจะอยู่ในอัลบั้ม Download ของแกลเลอรี (หรือ Google Photos) · จะส่งเข้า LINE ให้กด "แชร์"');
   $('#shareDlg').hidden = false;
 }
 function closeShare() { $('#shareDlg').hidden = true; shareFiles = []; }
+// the same pages (or the A4 card copy) again as pictures, the form that gets into LINE
+$('#shareImg').onclick = () => { closeShare(); saveImages(appMode === 'card' ? 'sheet' : 'all'); };
 $('#shareGo').onclick = async () => {
   if (!shareFiles.length) return;
   try { await navigator.share({ files: shareFiles }); closeShare(); }
@@ -2309,9 +2316,11 @@ function renderCardSheet(dpi, { preview = false, heightMm = null } = {}) {
     const t = fit(title, 36);
     let yy = bottom + 12 * mm + t * 0.55;
     c.fillText(title, W / 2, yy);
-    const s = fit(sign, 80);
-    yy += 9 * mm + s * 0.55; c.fillText(sign, W / 2, yy);
-    c.font = `${s}px ${PRINT_FONT}`; yy += s * 0.75; c.fillText(name, W / 2, yy);
+    // the gaps are for a pen, so they are fixed in millimetres whatever the font: 16 mm above the dotted line
+    // to sign on, then 12 mm down to the brackets for writing the name
+    fit(sign, 80);
+    yy += 16 * mm; c.fillText(sign, W / 2, yy);
+    yy += 12 * mm; c.fillText(name, W / 2, yy);
   }
   return sheet;
 }
