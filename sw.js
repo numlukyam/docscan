@@ -1,7 +1,7 @@
 // DocScan offline copy (service worker). Template: pwa\build.ps1 fills in the version and the file list.
-const VERSION = '00d0a29e7b63';
+const VERSION = 'q1-20261208';
 const CACHE = 'docscan-' + VERSION;
-const FILES = ['index.html', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png'];
+const FILES = ['index.html', 'quote.js', 'quote.css', 'fonts/sarabun-400-thai.woff2', 'fonts/sarabun-400-latin.woff2', 'fonts/sarabun-600-thai.woff2', 'fonts/sarabun-600-latin.woff2', 'fonts/sarabun-700-thai.woff2', 'fonts/sarabun-700-latin.woff2', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
   // fresh copies, not the browser's HTTP cache, so a new version never stores old files

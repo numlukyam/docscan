@@ -8,6 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cpath d='M184 145H304L340 181V355Q340 367 328 367H184Q172 367 172 355V157Q172 145 184 145Z' fill='%23fff'/%3E%3Cpath d='M304 145V169Q304 181 316 181H340Z' fill='%23bfdbfe'/%3E%3Cg fill='none' stroke='%23dbeafe' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M112 164V112H164M348 112H400V164M400 348V400H348M164 400H112V348'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="quote.css">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DocScan">
@@ -271,6 +272,7 @@
   <div class="mode-tabs" id="modeTabs">
     <button data-app="doc" class="active">เอกสาร</button>
     <button data-app="card">สำเนาบัตร</button>
+    <button data-app="quote">ใบเสนอราคา</button>
   </div>
   <button id="btnAdd" class="primary">＋ เพิ่มรูป</button>
   <input type="file" id="fileInput" accept="image/*" multiple hidden>
@@ -487,6 +489,7 @@
   </div>
   </aside>
 </main>
+<section id="quoteView" hidden></section>
 
 <nav id="mBar" class="only-m">
   <button id="mPick"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 15.5l-5-5L5 20"/></svg><span>คลังภาพ</span></button>
@@ -520,6 +523,7 @@
 <div id="toast"></div>
 <div id="printArea"></div>
 <style id="printStyle"></style>
+<script src="quote.js"></script>
 
 <script>
 'use strict';
@@ -1925,7 +1929,7 @@ async function deflate(u8) {
   const stream = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-async function encodeForPdf(cv, bw) {
+async function encodeForPdf(cv, bw, quality = 0.88) {
   const w = cv.width, h = cv.height;
   if (bw && typeof CompressionStream !== 'undefined') {
     const d = ctx2d(cv).getImageData(0, 0, w, h).data, rowBytes = (w + 7) >> 3, bits = new Uint8Array(rowBytes * h);
@@ -1935,7 +1939,7 @@ async function encodeForPdf(cv, bw) {
     }
     return { w, h, kind: 'bw', bytes: await deflate(bits) };
   }
-  const blob = await canvasBlob(cv, 'image/jpeg', 0.88);
+  const blob = await canvasBlob(cv, 'image/jpeg', quality);
   return { w, h, kind: 'jpeg', bytes: new Uint8Array(await blob.arrayBuffer()) };
 }
 function pdfPageSize(im, paper, dpi, marginPt) {
@@ -2038,6 +2042,7 @@ async function writeToDir(dir, files) {
   } catch (e) { console.warn('could not write into the folder, downloading instead', e); return false; }
 }
 async function saveImages(scope) {
+  if (appMode === 'quote') return Quote.saveImages();
   const jobs = imageJobs(scope);
   if (!jobs.length) return;
   // on a PC, ask where to save first: the browser only allows its dialogs right after a click
@@ -2063,7 +2068,11 @@ async function saveImages(scope) {
 // "Save" menu: PDF and/or pictures, whichever fit what is open (skipped when there is only one choice)
 function openSaveMenu(withPdf) {
   const opts = [];
-  if (appMode === 'card') {
+  if (appMode === 'quote') {
+    if (!Quote.hasDoc()) return toast('ยังไม่มีใบเสนอราคา');
+    if (withPdf) opts.push(['📄', 'PDF', 'ไฟล์ PDF ขนาด A4 พร้อมส่งหรือพิมพ์', () => Quote.pdf()]);
+    opts.push(['🖼️', 'รูปภาพ (JPG)', 'เหมาะส่งทาง LINE', () => Quote.saveImages()]);
+  } else if (appMode === 'card') {
     if (!card.front) return toast('ยังไม่มีรูปหน้าบัตร');
     const both = card.sides === 2 && card.back;
     if (withPdf) opts.push(['📄', 'PDF', 'แผ่น A4 พร้อมพิมพ์ บัตรขนาดจริง', () => exportCardPdf()]);
@@ -2342,9 +2351,16 @@ function renderCardPreview() {
 }
 
 function applyModeUI() {
-  const isCard = appMode === 'card', hasPages = state.pages.length > 0;
+  const isCard = appMode === 'card', hasPages = state.pages.length > 0, isQuote = appMode === 'quote';
   document.body.classList.toggle('card-mode', isCard);
+  document.body.classList.toggle('quote-mode', isQuote);
+  $('#quoteView').hidden = !isQuote;
   document.querySelectorAll('#modeTabs button').forEach((b) => b.classList.toggle('active', b.dataset.app === appMode));
+  if (isQuote) {   // quotations: their own view; only print / save apply from the toolbar
+    els.btnPdf.disabled = els.btnPrint.disabled = els.btnImg.disabled = els.mSave.disabled = els.mPrint.disabled = !Quote.hasDoc();
+    closeSheet();
+    return;
+  }
   $('#pageList').hidden = isCard;
   els.empty.hidden = isCard || hasPages; els.editor.hidden = !isCard && !hasPages;
   $('#docPanel').hidden = isCard; $('#cardPanel').hidden = !isCard;
@@ -2392,8 +2408,9 @@ function selectSlot(s) {
   requestAnimationFrame(() => layoutEditor());
 }
 function setAppMode(m) {
-  appMode = m === 'card' ? 'card' : 'doc';
+  appMode = m === 'card' || m === 'quote' ? m : 'doc';
   try { localStorage.setItem('docscan.app', appMode); } catch (e) { /* ignore */ }
+  if (appMode === 'quote') { ed.drag = null; ed.hover = null; applyModeUI(); Quote.enter(); return; }
   ed.drag = null; ed.hover = null;
   if (appMode === 'card' && !card[card.active]) setView('src');   // the empty-slot hint with the camera button lives there
   applyModeUI(); updateCardPanel(); syncPanel();
@@ -2527,7 +2544,7 @@ $('#btnCardClear').onclick = () => {
 let pickTarget = null;
 function openPicker(target) { pickTarget = target || null; els.fileInput.click(); }
 function openCamera(target) { pickTarget = target || null; els.camInput.click(); }   // phones open the camera straight away
-const routeFiles = (files) => (appMode === 'card' ? addCardFiles(files) : addFiles(files));
+const routeFiles = (files) => (appMode === 'quote' ? toast('หน้าใบเสนอราคาไม่ได้ใช้รูป · เปลี่ยนไปแท็บ "เอกสาร" เพื่อสแกนรูป', 3500) : appMode === 'card' ? addCardFiles(files) : addFiles(files));
 // a new card photo fills the first empty side, so "take photo" twice gives front then back
 const nextCardSlot = () => (!card.front ? 'front' : card.sides === 2 && !card.back ? 'back' : card.active);
 els.btnAdd.onclick = () => openPicker(appMode === 'card' ? card.active : null);
@@ -2540,8 +2557,8 @@ function onFilesChosen(input) {
 }
 els.fileInput.onchange = () => onFilesChosen(els.fileInput);
 els.camInput.onchange = () => onFilesChosen(els.camInput);
-const doPdf = () => (appMode === 'card' ? exportCardPdf() : exportPdf());
-const doPrint = () => (appMode === 'card' ? printCard() : printAll());
+const doPdf = () => (appMode === 'quote' ? Quote.pdf() : appMode === 'card' ? exportCardPdf() : exportPdf());
+const doPrint = () => (appMode === 'quote' ? Quote.print() : appMode === 'card' ? printCard() : printAll());
 els.btnPdf.onclick = doPdf;
 els.btnPrint.onclick = doPrint;
 
@@ -2668,7 +2685,7 @@ try { if (!localStorage.getItem('docscan.quality')) els.quality.value = '200'; }
 // drag & drop files anywhere
 let dragDepth = 0;
 const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-window.addEventListener('dragenter', (e) => { if (dragId == null && hasFiles(e)) { dragDepth++; document.body.classList.add('dropping'); } });
+window.addEventListener('dragenter', (e) => { if (dragId == null && hasFiles(e) && appMode !== 'quote') { dragDepth++; document.body.classList.add('dropping'); } });
 window.addEventListener('dragleave', (e) => { if (dragId == null && hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dropping'); } });
 window.addEventListener('dragover', (e) => { if (dragId == null && hasFiles(e)) e.preventDefault(); });
 window.addEventListener('drop', (e) => {
@@ -2678,6 +2695,7 @@ window.addEventListener('drop', (e) => {
 });
 // paste images (e.g. copied from LINE PC)
 document.addEventListener('paste', (e) => {
+  if (appMode === 'quote') return;   // pasting text into the quotation's fields
   const files = [...(e.clipboardData ? e.clipboardData.items : [])].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
   if (files.length) { e.preventDefault(); routeFiles(files); }
 });
@@ -2687,7 +2705,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { closeChoices(); closeShare(); }
     return;
   }
-  if (appMode === 'card' || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if (appMode !== 'doc' || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
   if (e.key === 'ArrowUp' || e.key === 'PageUp') { if (state.cur > 0) { e.preventDefault(); selectPage(state.cur - 1); } }
   if (e.key === 'ArrowDown' || e.key === 'PageDown') { if (state.cur < state.pages.length - 1) { e.preventDefault(); selectPage(state.cur + 1); } }
 });
@@ -2743,7 +2761,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
     else location.reload();
   });
 }
-window.DocScan = { state, card, addFiles, addCardFiles, renderPage, renderCardSheet, homography, detectQuad, buildPdf, encodeForPdf, perspectiveAspect, targetSize };  // for testing
+window.DocScan = { state, card, setAppMode, addFiles, addCardFiles, renderPage, renderCardSheet, homography, detectQuad, buildPdf, encodeForPdf, perspectiveAspect, targetSize };  // for testing
 </script>
 </body>
 </html>
